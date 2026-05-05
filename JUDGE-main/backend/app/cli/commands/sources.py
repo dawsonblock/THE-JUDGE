@@ -1,0 +1,159 @@
+"""judgectl sources — source registry management."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import click
+
+from app.cli.db import get_db_session
+from app.cli.output import emit, emit_error
+from app.models.entities import SourceRegistry
+
+_PROJECT_ROOT = Path(__file__).parents[4]
+
+
+@click.group()
+def sources() -> None:
+    """Source registry management."""
+
+
+@sources.command("list")
+@click.pass_context
+def sources_list(ctx: click.Context) -> None:
+    """List all registered sources."""
+    as_json: bool = ctx.obj.get("as_json", False)
+    with get_db_session() as db:
+        rows = db.query(SourceRegistry).order_by(SourceRegistry.source_key).all()
+    data = [
+        {
+            "source_key": r.source_key,
+            "source_name": r.source_name,
+            "is_active": r.is_active,
+            "source_class": r.source_class,
+            "health_score": r.health_score,
+            "last_ingested_at": r.last_ingested_at,
+        }
+        for r in rows
+    ]
+    emit(data, ok=True, command="sources.list", as_json=as_json)
+
+
+@sources.command("info")
+@click.argument("source_key")
+@click.pass_context
+def sources_info(ctx: click.Context, source_key: str) -> None:
+    """Show full details for SOURCE_KEY."""
+    as_json: bool = ctx.obj.get("as_json", False)
+    with get_db_session() as db:
+        row = db.query(SourceRegistry).filter_by(source_key=source_key).first()
+    if row is None:
+        emit_error(
+            f"Source '{source_key}' not found.",
+            command="sources.info",
+            error_code="SOURCE_NOT_FOUND",
+            next_action="Run 'judgectl sources list' to see available sources.",
+            source_key=source_key,
+            as_json=as_json,
+        )
+        raise SystemExit(1)
+    data = {
+        "source_key": row.source_key,
+        "source_name": row.source_name,
+        "is_active": row.is_active,
+        "source_class": row.source_class,
+        "source_tier": row.source_tier,
+        "auto_publish_enabled": row.auto_publish_enabled,
+        "requires_manual_review": row.requires_manual_review,
+        "health_score": row.health_score,
+        "reliability_score": row.reliability_score,
+        "last_ingested_at": row.last_ingested_at,
+        "last_error": row.last_error,
+        "last_error_at": row.last_error_at,
+        "admin_notes": row.admin_notes,
+    }
+    emit(data, ok=True, command="sources.info", as_json=as_json)
+
+
+@sources.command("validate")
+@click.pass_context
+def sources_validate(ctx: click.Context) -> None:
+    """Run validate_workflows.py guard against registered sources."""
+    import subprocess
+    import sys
+
+    as_json: bool = ctx.obj.get("as_json", False)
+    script = _PROJECT_ROOT / "scripts" / "validate_workflows.py"
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        capture_output=True,
+        text=True,
+        cwd=str(_PROJECT_ROOT),
+    )
+    ok = result.returncode == 0
+    data = {
+        "returncode": result.returncode,
+        "stdout": result.stdout.strip(),
+        "stderr": result.stderr.strip(),
+    }
+    emit(data, ok=ok, command="sources.validate", as_json=as_json)
+    if not ok:
+        raise SystemExit(1)
+
+
+@sources.command("enable")
+@click.argument("source_key")
+@click.option("--yes", is_flag=True, required=True, help="Confirm the enable action.")
+@click.pass_context
+def sources_enable(ctx: click.Context, source_key: str, yes: bool) -> None:
+    """Enable SOURCE_KEY for ingestion."""
+    as_json: bool = ctx.obj.get("as_json", False)
+    with get_db_session() as db:
+        row = db.query(SourceRegistry).filter_by(source_key=source_key).first()
+        if row is None:
+            emit_error(
+                f"Source '{source_key}' not found.",
+                command="sources.enable",
+                error_code="SOURCE_NOT_FOUND",
+                next_action="Run 'judgectl sources list' to see available sources.",
+                source_key=source_key,
+                as_json=as_json,
+            )
+            raise SystemExit(1)
+        row.is_active = True
+        db.commit()
+    emit(
+        {"source_key": source_key, "is_active": True},
+        ok=True,
+        command="sources.enable",
+        as_json=as_json,
+    )
+
+
+@sources.command("disable")
+@click.argument("source_key")
+@click.option("--yes", is_flag=True, required=True, help="Confirm the disable action.")
+@click.pass_context
+def sources_disable(ctx: click.Context, source_key: str, yes: bool) -> None:
+    """Disable SOURCE_KEY (stops new ingestion runs)."""
+    as_json: bool = ctx.obj.get("as_json", False)
+    with get_db_session() as db:
+        row = db.query(SourceRegistry).filter_by(source_key=source_key).first()
+        if row is None:
+            emit_error(
+                f"Source '{source_key}' not found.",
+                command="sources.disable",
+                error_code="SOURCE_NOT_FOUND",
+                next_action="Run 'judgectl sources list' to see available sources.",
+                source_key=source_key,
+                as_json=as_json,
+            )
+            raise SystemExit(1)
+        row.is_active = False
+        db.commit()
+    emit(
+        {"source_key": source_key, "is_active": False},
+        ok=True,
+        command="sources.disable",
+        as_json=as_json,
+    )
