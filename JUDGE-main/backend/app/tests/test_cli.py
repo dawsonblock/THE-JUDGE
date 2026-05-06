@@ -19,6 +19,17 @@ def runner() -> CliRunner:
     return CliRunner()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def seed_registry() -> None:
+    """Populate SourceRegistry from YAML before any CLI test runs."""
+    from app.db.session import SessionLocal
+    from app.seed.source_registry import seed_source_registry
+
+    with SessionLocal() as db:
+        seed_source_registry(db)
+        db.commit()
+
+
 # ── help ─────────────────────────────────────────────────────────────────────
 
 

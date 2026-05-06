@@ -23,10 +23,8 @@ def ingest() -> None:
 @click.pass_context
 def ingest_run(ctx: click.Context, source_key: str, limit: int | None) -> None:
     """Run ingestion for SOURCE_KEY synchronously."""
-    from app.core.config import get_settings
-    from app.ingestion.source_adapter_factory import build_adapter
+    # Lightweight registry-control import — no adapter chain triggered here.
     from app.ingestion.source_registry_ctl import check_ingestion_allowed
-    from app.ingestion.source_runner import persist_ingestion_result
 
     as_json: bool = ctx.obj.get("as_json", False)
 
@@ -69,6 +67,11 @@ def ingest_run(ctx: click.Context, source_key: str, limit: int | None) -> None:
                 as_json=as_json,
             )
             raise SystemExit(1)
+
+        # All gates passed — now safe to import heavy adapter deps (may pull in bs4, etc.)
+        from app.core.config import get_settings
+        from app.ingestion.source_adapter_factory import build_adapter
+        from app.ingestion.source_runner import persist_ingestion_result
 
         settings = get_settings()
         adapter = build_adapter(row, settings)
