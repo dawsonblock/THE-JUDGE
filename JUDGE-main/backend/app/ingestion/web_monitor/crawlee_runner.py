@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
+import urllib.request
+from urllib.robotparser import RobotFileParser
 
 from sqlalchemy.orm import Session
 
@@ -35,9 +37,7 @@ def _robots_allowed(url: str, user_agent: str = "*") -> bool:
     on any network or parse error so an unverifiable robots.txt always
     blocks ingestion.
     """
-    import urllib.request
     from urllib.parse import urljoin
-    from urllib.robotparser import RobotFileParser
 
     try:
         robots_url = urljoin(url, "/robots.txt")

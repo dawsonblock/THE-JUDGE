@@ -452,39 +452,87 @@ def run_source_now(
             },
         )
 
-    # Enqueue via the in-process ingestion queue and return immediately.
-    # The caller must poll GET /api/admin/ingestion-runs/{run_id} or
-    # judgectl ingest job-status JOB_ID for the final result.
-    # In a production deployment, replace InProcessIngestionQueue with a
-    # Celery/ARQ task queue; the interface (enqueue) stays the same.
-    from app.workers.ingestion_queue import get_ingestion_queue
+    from app.core.config import get_settings
+    from app.ingestion.source_adapter_factory import build_adapter
+    from app.ingestion.source_runner import persist_ingestion_result
 
-    queue = get_ingestion_queue()
-    job_id = queue.enqueue(source_key)
+    adapter = build_adapter(source, get_settings())
+    if adapter is None:
+        raise HTTPException(
+            status_code=501,
+            detail={
+                "source_key": source_key,
+                "source_class": source_class,
+                "reason": "No registered adapter exists for this machine_ingest source.",
+                "next_action": "Implement and test the adapter before enabling source runs.",
+            },
+        )
 
-    # Log the enqueue mutation.
+    run_record = IngestionRun(
+        source_name=source_key,
+        started_at=datetime.now(timezone.utc),
+        status=RUNNING,
+        fetched_count=0,
+        parsed_count=0,
+        persisted_count=0,
+        skipped_count=0,
+        error_count=0,
+        errors=[],
+        pipeline_stage="adapter.run",
+    )
+    db.add(run_record)
+    db.flush()
+
+    try:
+        result = adapter.run()
+        summary = persist_ingestion_result(db, source, run_record, result)
+        errors = list(getattr(result, "errors", []) or [])
+        run_record.finished_at = datetime.now(timezone.utc)
+        run_record.status = COMPLETED_WITH_ERRORS if errors else COMPLETED
+        run_record.fetched_count = int(getattr(result, "records_fetched", 0) or 0)
+        run_record.parsed_count = len(getattr(result, "created_records", []) or []) + len(
+            getattr(result, "review_items", []) or []
+        )
+        run_record.persisted_count = summary.persisted_incidents + summary.persisted_review_items
+        run_record.skipped_count = summary.skipped_duplicates
+        run_record.error_count = len(errors)
+        run_record.errors = errors
+        run_record.pipeline_stage = "completed"
+        update_source_health(db, source, success=not errors, errors=errors)
+        db.commit()
+    except Exception as exc:
+        run_record.finished_at = datetime.now(timezone.utc)
+        run_record.status = FAILED
+        run_record.error_count = 1
+        run_record.errors = [str(exc)]
+        run_record.pipeline_stage = "failed"
+        update_source_health(db, source, success=False, errors=[str(exc)])
+        db.commit()
+        raise HTTPException(status_code=500, detail=f"Source run failed: {exc}") from exc
+
+    # Log the run mutation.
     log_mutation(
         action="source.run",
         entity_type="source_registry",
         entity_id=source.source_key,
-        payload={"job_id": job_id, "source_key": source_key},
+        payload={"run_id": run_record.id, "source_key": source_key},
         request=request,
         actor=actor,
     )
 
     return {
-        "run_id": None,
-        "job_id": job_id,
+        "run_id": run_record.id,
+        "job_id": None,
         "source_key": source_key,
-        "status": PENDING,
-        "records_fetched": 0,
-        "records_skipped": 0,
-        "adapter_records": 0,
-        "created_records": 0,
-        "duplicates_skipped": 0,
-        "review_items": 0,
-        "errors": [],
-        "success": False,
+        "status": run_record.status,
+        "records_fetched": run_record.fetched_count,
+        "records_skipped": run_record.skipped_count,
+        "adapter_records": run_record.parsed_count,
+        "created_records": run_record.persisted_count,
+        "duplicates_skipped": run_record.skipped_count,
+        "review_items": run_record.persisted_count,
+        "errors": run_record.errors or [],
+        "success": run_record.status == COMPLETED,
     }
 
 

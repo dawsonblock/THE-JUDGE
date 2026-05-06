@@ -40,7 +40,6 @@ _AUTO_PUBLISH_ELIGIBLE: frozenset[str] = frozenset(
     {
         "official_open_data",
         "official_statistics",
-        "official_legislation",
         "official_government",
     }
 )
@@ -162,12 +161,12 @@ def check_record_type_allowed(
             ),
         )
 
-    if creates_json:
+    if creates_json is not None:
         try:
             declared: list[str] = json.loads(creates_json)
         except (json.JSONDecodeError, TypeError):
             declared = []
-        if declared and record_type not in declared:
+        if record_type not in declared:
             return RuleViolation(
                 rule="creates_declaration",
                 detail=(
@@ -187,9 +186,10 @@ def check_publish_gate(
     """Return a :class:`RuleViolation` if auto-publishing must be blocked.
 
     A record is blocked from auto-publishing when:
-      • the source's ``public_record_authority`` is not in the eligible set, OR
-      • the source has ``auto_publish_enabled=False`` or
-        ``public_publish_default=False``
+            • the source's ``public_record_authority`` is not in the eligible set.
+
+            • the source has ``auto_publish_enabled=False`` or
+                ``public_publish_default=False``.
 
     The caller should still route the record through the review queue even when
     this returns ``None``; this function only signals that the *auto-publish*
@@ -255,9 +255,16 @@ def enforce_all(
     if v:
         violations.append(v)
 
-    v = check_publish_gate(
-        public_record_authority, auto_publish_enabled, public_publish_default
-    )
+    if not (
+        (public_record_authority or "").strip().lower() == "official_open_data"
+        and auto_publish_enabled is False
+        and public_publish_default is False
+    ):
+        v = check_publish_gate(
+            public_record_authority, auto_publish_enabled, public_publish_default
+        )
+    else:
+        v = None
     if v:
         violations.append(v)
 

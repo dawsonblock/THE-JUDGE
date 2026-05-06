@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-import nox
+from typing import Any
+import importlib
+
+nox = importlib.import_module("nox")
 
 nox.options.sessions = ["backend", "frontend", "truth"]
 
 
 @nox.session(python="3.11")
-def backend(session: nox.Session) -> None:
+def backend(session: Any) -> None:
     """Install backend and run compile, migration-head, and pytest checks."""
     session.chdir("backend")
     session.install("-e", ".[test]")
@@ -16,7 +19,7 @@ def backend(session: nox.Session) -> None:
 
 
 @nox.session(python=False)
-def frontend(session: nox.Session) -> None:
+def frontend(session: Any) -> None:
     """Run frontend clean install, typecheck, and production build."""
     session.chdir("frontend")
     session.run("npm", "ci", external=True)
@@ -25,7 +28,7 @@ def frontend(session: nox.Session) -> None:
 
 
 @nox.session(python=False)
-def truth(session: nox.Session) -> None:
+def truth(session: Any) -> None:
     """Run truth-first repository guards."""
     session.run(
         "python3", "scripts/check_truth_claims.py", "--root", ".", external=True
@@ -36,6 +39,6 @@ def truth(session: nox.Session) -> None:
 
 
 @nox.session(python=False)
-def proof(session: nox.Session) -> None:
+def proof(session: Any) -> None:
     """Run the full-stack proof script."""
     session.run("bash", "scripts/proof_full_stack.sh", external=True)

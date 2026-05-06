@@ -3,6 +3,7 @@
 Supports access tokens (short-lived) and refresh tokens (longer-lived).
 Tokens carry: sub (user email), role, type ("access" | "refresh").
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
+from app.auth.actor import normalize_admin_role
 from app.core.config import get_settings
 
 _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -50,14 +52,16 @@ def _make_token(
         "iat": now,
         "exp": now + expire_delta,
     }
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return jwt.encode(
+        payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm
+    )
 
 
 def create_access_token(email: str, role: str) -> str:
     settings = get_settings()
     return _make_token(
         subject=email,
-        role=role,
+        role=normalize_admin_role(role),
         token_type="access",
         expire_delta=timedelta(minutes=settings.jwt_access_token_expire_minutes),
     )
@@ -67,7 +71,7 @@ def create_refresh_token(email: str, role: str) -> str:
     settings = get_settings()
     return _make_token(
         subject=email,
-        role=role,
+        role=normalize_admin_role(role),
         token_type="refresh",
         expire_delta=timedelta(days=settings.jwt_refresh_token_expire_days),
     )
@@ -104,4 +108,6 @@ def decode_token(token: str) -> TokenPayload:
     if not sub or not role or not token_type:
         raise ValueError("Token missing required claims")
 
-    return TokenPayload(email=sub, role=role, token_type=token_type)
+    return TokenPayload(
+        email=sub, role=normalize_admin_role(role), token_type=token_type
+    )

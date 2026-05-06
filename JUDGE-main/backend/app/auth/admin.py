@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.auth.actor import AdminActor
+from app.auth.actor import AdminActor, normalize_admin_role
 from app.auth.jwt_handler import decode_token
 from app.core.config import Settings, get_settings
 from app.db.session import SessionLocal
@@ -23,16 +23,21 @@ ROLE_RANK: dict[str, int] = {
     "viewer": 0,
     "reviewer": 1,
     "source_admin": 2,
+    "admin": 3,
+    "owner": 4,
+    # Legacy persisted/JWT role name; normalized on new auth paths.
     "system_admin": 3,
 }
 
 
 def enforce_min_role(actor: "AdminActor", required: str) -> "AdminActor":
     """Raise 403 if actor's role does not meet *required* rank; else return actor."""
-    if ROLE_RANK.get(actor.role, -1) < ROLE_RANK[required]:
+    required_role = normalize_admin_role(required)
+    actor_role = normalize_admin_role(actor.role)
+    if ROLE_RANK.get(actor_role, -1) < ROLE_RANK[required_role]:
         raise HTTPException(
             status_code=403,
-            detail=f"Role '{actor.role}' is insufficient; '{required}' or higher required.",
+            detail=f"Role '{actor_role}' is insufficient; '{required_role}' or higher required.",
         )
     return actor
 
@@ -127,7 +132,7 @@ def require_admin_token(
         return AdminActor(
             actor_id=payload.email,
             actor_type="user",
-            role=payload.role,  # type: ignore[arg-type]
+            role=normalize_admin_role(payload.role),
             auth_method="jwt",
             email=payload.email,
         )
@@ -141,12 +146,12 @@ def require_admin_token(
     if not _compare_token(x_jta_admin_token, token):
         raise HTTPException(status_code=403, detail="Invalid admin token")
 
-    # Shared-token mode: all valid tokens get system_admin role.
+    # Shared-token mode is development compatibility only; all valid tokens get owner role.
     # actor_id is a stable label — never the raw token value.
     return AdminActor(
         actor_id="shared-admin-token",
         actor_type="shared_token",
-        role="system_admin",
+        role="owner",
         auth_method="shared_token",
     )
 
@@ -182,8 +187,9 @@ def require_system_admin(
     x_jta_admin_token: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ) -> AdminActor:
-    """Require valid admin token; returns actor with system_admin role."""
-    return require_admin_token(x_jta_admin_token, authorization)
+    """Deprecated compatibility wrapper; require at least admin role."""
+    actor = require_admin_token(x_jta_admin_token, authorization)
+    return enforce_min_role(actor, "admin")
 
 
 def require_public_event_post(

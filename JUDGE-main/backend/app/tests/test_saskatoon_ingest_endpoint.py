@@ -81,7 +81,7 @@ class TestSaskatoonIngestEndpoint:
     def test_happy_path_imports_all_rows(self) -> None:
         """Full pipeline: both flags on + active registry → 200, all 8 rows persisted."""
         with SessionLocal() as db:
-            _set_registry(db, "saskatoon_crime", is_active=True)
+            _set_registry(db, "saskatoon_open_data_crime", is_active=True)
 
         with _FIXTURE_CSV.open("rb") as fh:
             response = client.post(
@@ -114,7 +114,7 @@ class TestSaskatoonIngestEndpoint:
     def test_disabled_registry_returns_403(self) -> None:
         """Both settings flags on but source disabled in registry → 403."""
         with SessionLocal() as db:
-            _set_registry(db, "saskatoon_crime", is_active=False)
+            _set_registry(db, "saskatoon_open_data_crime", is_active=False)
 
         with _FIXTURE_CSV.open("rb") as fh:
             response = client.post(
@@ -133,7 +133,7 @@ class TestSaskatoonIngestEndpoint:
 
         # Registry is active — gate must fire on the settings check, not the registry
         with SessionLocal() as db:
-            _set_registry(db, "saskatoon_crime", is_active=True)
+            _set_registry(db, "saskatoon_open_data_crime", is_active=True)
 
         with _FIXTURE_CSV.open("rb") as fh:
             response = client.post(

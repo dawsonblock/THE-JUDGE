@@ -25,6 +25,7 @@ def _prod_settings(**overrides):
     defaults = dict(
         app_env="production",
         jwt_secret_key="CHANGE-ME-BEFORE-PRODUCTION",
+        jwt_auth_enabled=True,
         admin_token="secure-token-abc123",
         admin_review_token="review-token-abc123",
         rate_limit_backend="redis",

@@ -314,7 +314,7 @@ def retract_legal_source(
     """Permanently retract a legal source from public visibility.
 
     Sets review_status to 'removed_from_public', clears public_visibility,
-    and writes an EvidenceReview audit record. Requires system_admin or
+    and writes an EvidenceReview audit record. Requires admin/owner or
     source_admin role via JWT Bearer or shared admin token.
     """
     source = db.scalar(select(LegalSource).where(LegalSource.source_id == source_id))

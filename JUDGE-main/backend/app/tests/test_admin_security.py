@@ -51,6 +51,39 @@ class TestAdminAuth:
         # Should be rejected
         assert response.status_code in (403, 401)
 
+    def test_role_hierarchy_enforces_minimum_rank(self):
+        """Lower-ranked JWT actors must not pass higher-ranked dependency guards."""
+        from fastapi import HTTPException
+
+        from app.auth.actor import AdminActor
+        from app.auth.admin import enforce_min_role
+
+        viewer = AdminActor(
+            actor_id="viewer@example.test",
+            actor_type="user",
+            role="viewer",
+            auth_method="jwt",
+        )
+        owner = AdminActor(
+            actor_id="owner@example.test",
+            actor_type="user",
+            role="owner",
+            auth_method="jwt",
+        )
+
+        with pytest.raises(HTTPException) as exc:
+            enforce_min_role(viewer, "source_admin")
+        assert exc.value.status_code == 403
+
+        assert enforce_min_role(owner, "admin") is owner
+
+    def test_legacy_system_admin_normalizes_to_admin(self):
+        """Legacy persisted/JWT role names remain readable but are not canonical."""
+        from app.auth.actor import normalize_admin_role
+
+        assert normalize_admin_role("system_admin") == "admin"
+        assert normalize_admin_role("owner") == "owner"
+
 
 class TestAdminConfig:
     """Test admin configuration validation."""
@@ -226,7 +259,7 @@ class TestAdminActorIdentity:
         actor = AdminActor(
             actor_id="shared-admin-token",
             actor_type="shared_token",
-            role="system_admin",
+            role="owner",
             auth_method="shared_token",
         )
 
@@ -278,5 +311,5 @@ class TestAdminActorIdentity:
 
         assert actor.actor_id == "shared-admin-token"
         assert actor.actor_type == "shared_token"
-        assert actor.role == "system_admin"
+        assert actor.role == "owner"
         assert actor.auth_method == "shared_token"

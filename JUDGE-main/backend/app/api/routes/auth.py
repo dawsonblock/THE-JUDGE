@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
-from app.auth.actor import AdminActor, AdminRole
+from app.auth.actor import AdminActor, AdminRole, normalize_admin_role
 from app.auth.jwt_handler import (
     create_access_token,
     create_refresh_token,
@@ -88,9 +88,9 @@ def register(
 ) -> dict:
     """Create a new admin user.
 
-    The first registered user always gets ``system_admin`` role regardless
+    The first registered user always gets ``owner`` role regardless
     of the requested role.  Subsequent registrations require an existing
-    system_admin to be authenticated (enforced by checking the
+    owner to be authenticated (enforced by checking the
     ``Authorization`` header when users already exist).
     """
     settings = get_settings()
@@ -112,7 +112,7 @@ def register(
                 detail="Invalid bootstrap secret.",
             )
 
-    # After bootstrap, require jwt-authenticated system_admin
+    # After bootstrap, require jwt-authenticated owner
     if not is_bootstrap:
         auth_header = request.headers.get("Authorization")
         token = _extract_bearer(auth_header)
@@ -122,9 +122,9 @@ def register(
             raise HTTPException(status_code=401, detail=str(exc))
         if payload.token_type != "access":
             raise HTTPException(status_code=401, detail="Access token required")
-        if payload.role != "system_admin":
+        if normalize_admin_role(payload.role) != "owner":
             raise HTTPException(
-                status_code=403, detail="Only system_admin may register new users"
+                status_code=403, detail="Only owner may register new users"
             )
 
     if db.query(User).filter(User.email == body.email).first():
@@ -132,7 +132,12 @@ def register(
 
     _validate_password_strength(body.password)
 
-    assigned_role: AdminRole = "system_admin" if is_bootstrap else body.role  # type: ignore[assignment]
+    try:
+        requested_role = normalize_admin_role(body.role)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    assigned_role: AdminRole = "owner" if is_bootstrap else requested_role
 
     user = User(
         email=body.email,

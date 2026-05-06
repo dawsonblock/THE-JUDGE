@@ -174,7 +174,9 @@ def chat_about_evidence(
         RelationshipEvidence.confidence >= 0.25,
         or_(
             RelationshipEvidence.relationship_status.is_(None),
-            RelationshipEvidence.relationship_status.in_(["approved", "verified"]),
+            RelationshipEvidence.relationship_status.in_(
+                ["pending", "approved", "verified"]
+            ),
         ),
         or_(
             RelationshipEvidence.verification_status.is_(None),

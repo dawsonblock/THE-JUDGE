@@ -210,7 +210,7 @@ Recent migrations (Phase 4-6 repair):
 ## Known Limitations (Phase 12 Audit)
 
 > ⚠ The following items were identified in the Phase 12 external audit. Items marked ✅ were resolved in Phase 12 Repair.
-> - **Auth role bypass:** `require_viewer/reviewer/source_admin` wrappers overwrite the JWT role instead of enforcing minimum rank — a viewer token passes source_admin guards.
+> - ✅ ~~**Auth role bypass:**~~ `require_viewer/reviewer/source_admin` wrappers now enforce minimum rank. Role vocabulary is `viewer`, `reviewer`, `source_admin`, `admin`, `owner`; legacy `system_admin` normalizes to `admin`.
 > - **Portal-root URLs:** `saskatoon_open_data_crime`, `saskatoon_police_open_data`, `canlii_sk`, `statscan_ccjs_crime_sk`, `statscan_ucr_national` have site-root base_urls; adapters will fail to fetch machine-readable data.
 > - **Invalid review recommendation:** `source_runner.py` falls back to `"hold"` (not in `AI_PUBLISH_RECOMMENDATIONS`) instead of `"review_required"`.
 > - **Misleading run counts:** `run_source_now` returns adapter output count as `created_records` instead of the persisted DB count.
