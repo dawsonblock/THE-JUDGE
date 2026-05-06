@@ -60,14 +60,15 @@ def _sanitize_question(question: str) -> str:
 
 def _score_evidence(evidence: RelationshipEvidence, question_tokens: set[str]) -> float:
     """Return a 0–1 relevance score based on keyword overlap and confidence."""
-    text_parts = filter(
-        None,
-        [
+    text_parts = [
+        part
+        for part in (
             evidence.evidence_excerpt,
             evidence.relationship_type,
             evidence.evidence_type,
-        ],
-    )
+        )
+        if part
+    ]
     text = " ".join(text_parts)
     if not text:
         return evidence.confidence

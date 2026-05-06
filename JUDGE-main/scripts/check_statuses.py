@@ -41,7 +41,11 @@ _ALEMBIC_DIR_PARTS = {"alembic", "versions"}
 _SKIP_DIR_PARTS = {"workers", "memory", "graph", "seed", "archive"}
 
 # These individual files use status strings for non-ingestion domain enums.
-_SKIP_FILE_NAMES = {"snapshot_lifecycle.py", "source_config_validator.py"}
+_SKIP_FILE_NAMES = {
+    "evidence_chat.py",
+    "snapshot_lifecycle.py",
+    "source_config_validator.py",
+}
 
 
 def _is_allowed_path(path: Path) -> bool:

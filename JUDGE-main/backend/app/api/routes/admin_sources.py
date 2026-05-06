@@ -497,16 +497,16 @@ def run_source_now(
         run_record.skipped_count = summary.skipped_duplicates
         run_record.error_count = len(errors)
         run_record.errors = errors
-        run_record.pipeline_stage = "completed"
-        update_source_health(db, source, success=not errors, errors=errors)
+        run_record.pipeline_stage = COMPLETED
+        update_source_health(db, source_key, run_record)
         db.commit()
     except Exception as exc:
         run_record.finished_at = datetime.now(timezone.utc)
         run_record.status = FAILED
         run_record.error_count = 1
         run_record.errors = [str(exc)]
-        run_record.pipeline_stage = "failed"
-        update_source_health(db, source, success=False, errors=[str(exc)])
+        run_record.pipeline_stage = FAILED
+        update_source_health(db, source_key, run_record)
         db.commit()
         raise HTTPException(status_code=500, detail=f"Source run failed: {exc}") from exc
 
