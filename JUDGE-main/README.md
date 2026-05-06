@@ -179,8 +179,6 @@ $ judgectl --json sources list | jq '.[0].source_key'
 
 ---
 
----
-
 ## Data Sources
 
 All records come from **verified official sources only**:
@@ -264,67 +262,6 @@ All records come from **verified official sources only**:
 ├── .env.example
 └── README.md
 ```
-
----
-
-## Quick Start
-
-### Option 1: Docker Compose (Recommended)
-
-```bash
-cd JUDGE-main
-cp .env.example .env
-docker compose up --build
-```
-
-### Option 2: Local Development
-
-<details>
-<summary><b>Prerequisites</b></summary>
-
-- Python 3.11+ (project uses 3.11.7 via pyenv; see `backend/pyproject.toml`)
-- Node.js 20
-- PostgreSQL 16 with PostGIS extension
-
-</details>
-
-**Backend (Terminal 1):**
-```bash
-cd JUDGE-main/backend
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -e ".[test]"
-createdb judgetracker  # If database doesn't exist
-python -m alembic upgrade head
-JTA_APP_ENV=development uvicorn app.main:app --reload --port 8000
-```
-
-**Frontend (Terminal 2):**
-```bash
-cd JUDGE-main/frontend
-npm install
-npm run dev
-```
-
-### Verify Local Setup
-
-| URL | What |
-|-----|------|
-| http://localhost:3000 | Frontend dashboard |
-| http://localhost:3000/map | Leaflet map (legacy) |
-| http://localhost:3000/map-v2 | MapLibre GL map (v2) |
-| http://localhost:8000/health | Backend health check |
-| http://localhost:8000/docs | Swagger UI API docs |
-| http://localhost:8000/api/map/events | GeoJSON court events |
-| http://localhost:8000/api/map/crime-incidents | GeoJSON crime incidents |
-
-```bash
-# Quick verification
-curl http://localhost:8000/health
-curl http://localhost:8000/api/map/events
-```
-
-> Sample data auto-seeds when `JTA_AUTO_SEED=true`. No CourtListener token needed for local dev.
 
 ---
 
