@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import click
 
+from app.cli.commands.archive import archive
 from app.cli.commands.audit import audit
 from app.cli.commands.health import health
 from app.cli.commands.ingest import ingest
@@ -29,3 +30,4 @@ main.add_command(health)
 main.add_command(sources)
 main.add_command(ingest)
 main.add_command(audit)
+main.add_command(archive)

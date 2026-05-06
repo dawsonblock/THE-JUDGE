@@ -160,21 +160,73 @@ def test_sources_disable_not_found(runner: CliRunner) -> None:
     assert data["error_code"] == "SOURCE_NOT_FOUND"
 
 
-def test_sources_enable_and_disable_roundtrip(runner: CliRunner) -> None:
-    """Enable then disable a source and verify is_active flips correctly."""
-    target = "saskatoon_open_data_crime"
+def test_sources_enable_portal_reference_rejected(runner: CliRunner) -> None:
+    """portal_reference sources must be rejected with SOURCE_NOT_RUNNABLE."""
+    result = runner.invoke(
+        main, ["--json", "sources", "enable", "saskatoon_open_data_crime", "--yes"]
+    )
+    assert result.exit_code == 1
+    data = json.loads(result.output)
+    assert data["ok"] is False
+    assert data["error_code"] == "SOURCE_NOT_RUNNABLE"
+    assert data["source_key"] == "saskatoon_open_data_crime"
+    assert data["source_class"] == "portal_reference"
+
+
+def test_sources_enable_disabled_stub_rejected(runner: CliRunner) -> None:
+    """disabled_stub sources must be rejected with SOURCE_NOT_RUNNABLE."""
+    result = runner.invoke(
+        main,
+        ["--json", "sources", "enable", "web_monitor_saskatoon_police_news", "--yes"],
+    )
+    assert result.exit_code == 1
+    data = json.loads(result.output)
+    assert data["ok"] is False
+    assert data["error_code"] == "SOURCE_NOT_RUNNABLE"
+    assert data["source_class"] == "disabled_stub"
+
+
+def test_sources_enable_machine_ingest_succeeds(runner: CliRunner) -> None:
+    """machine_ingest sources can be enabled and then disabled."""
+    target = "federal_court_canada"
 
     enable_result = runner.invoke(
         main, ["--json", "sources", "enable", target, "--yes"]
     )
     assert enable_result.exit_code == 0, enable_result.output
-    assert json.loads(enable_result.output)["data"]["is_active"] is True
+    data = json.loads(enable_result.output)
+    assert data["ok"] is True
+    assert data["data"]["is_active"] is True
 
     disable_result = runner.invoke(
         main, ["--json", "sources", "disable", target, "--yes"]
     )
     assert disable_result.exit_code == 0, disable_result.output
     assert json.loads(disable_result.output)["data"]["is_active"] is False
+
+
+def test_sources_disable_portal_reference_allowed(runner: CliRunner) -> None:
+    """disable is allowed for any existing source (including portal_reference)."""
+    result = runner.invoke(
+        main, ["--json", "sources", "disable", "saskatoon_open_data_crime", "--yes"]
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.output)
+    assert data["ok"] is True
+    assert data["data"]["is_active"] is False
+
+
+def test_sources_enable_json_error_shape_stable(runner: CliRunner) -> None:
+    """SOURCE_NOT_RUNNABLE error must include source_key and source_class."""
+    result = runner.invoke(
+        main, ["--json", "sources", "enable", "saskatoon_police_open_data", "--yes"]
+    )
+    data = json.loads(result.output)
+    assert data["ok"] is False
+    assert data["error_code"] == "SOURCE_NOT_RUNNABLE"
+    assert "source_key" in data
+    assert "source_class" in data
+    assert data["next_action"] != ""
 
 
 # ── ingest run ────────────────────────────────────────────────────────────────

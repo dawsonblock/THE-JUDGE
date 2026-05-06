@@ -65,6 +65,11 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
             or '["decisions.scc-csc.ca", "scc-csc.ca", "lexum.com"]'
         )
         self._public_record_authority = public_record_authority
+        # Evidence snapshot fields — populated during _fetch_rss().
+        self._raw_bytes: bytes | None = None
+        self._fetch_http_status: int | None = None
+        self._fetch_content_type: str | None = None
+        self._fetch_url: str | None = None
 
     def _fetch_rss(self) -> list[dict[str, Any]]:
         """Fetch and parse the SCC RSS feed for recent decisions."""
@@ -83,6 +88,11 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
             ) as client:
                 resp = client.get(url)
                 resp.raise_for_status()
+            # Preserve raw evidence bytes for snapshot contract.
+            self._raw_bytes = resp.content
+            self._fetch_http_status = resp.status_code
+            self._fetch_content_type = resp.headers.get("content-type", "application/rss+xml")
+            self._fetch_url = str(resp.url)
             root = ET.fromstring(resp.text)
             items: list[dict[str, Any]] = []
             for item in root.iter("item"):
@@ -118,6 +128,7 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
             url = item.get("link") or ""
             records.append(
                 ParsedRecord(
+                    source_name=self._source_key,
                     source_key=self._source_key,
                     record_type=_RECORD_TYPE,
                     external_id=url or None,
@@ -137,6 +148,11 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
         try:
             raw = self.fetch()
             result.records_fetched = len(raw)
+            # Propagate evidence snapshot fields.
+            result.raw_snapshot_bytes = self._raw_bytes
+            result.fetch_http_status = self._fetch_http_status
+            result.fetch_content_type = self._fetch_content_type
+            result.fetch_url = self._fetch_url
             parsed = self.parse(raw)
             result.records_skipped = len(raw) - len(parsed)
             for p in parsed:

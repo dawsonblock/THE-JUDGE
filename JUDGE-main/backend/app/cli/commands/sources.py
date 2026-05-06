@@ -12,6 +12,9 @@ from app.models.entities import SourceRegistry
 
 _PROJECT_ROOT = Path(__file__).parents[4]
 
+# Source classes that are allowed for automated ingestion.
+_RUNNABLE_CLASS = "machine_ingest"
+
 
 @click.group()
 def sources() -> None:
@@ -106,7 +109,12 @@ def sources_validate(ctx: click.Context) -> None:
 @click.option("--yes", is_flag=True, required=True, help="Confirm the enable action.")
 @click.pass_context
 def sources_enable(ctx: click.Context, source_key: str, yes: bool) -> None:
-    """Enable SOURCE_KEY for ingestion."""
+    """Enable SOURCE_KEY for automated ingestion.
+
+    Only sources with source_class == 'machine_ingest' may be enabled.
+    portal_reference, disabled_stub, and other non-runnable classes are
+    rejected with SOURCE_NOT_RUNNABLE.
+    """
     as_json: bool = ctx.obj.get("as_json", False)
     with get_db_session() as db:
         row = db.query(SourceRegistry).filter_by(source_key=source_key).first()
@@ -120,6 +128,21 @@ def sources_enable(ctx: click.Context, source_key: str, yes: bool) -> None:
                 as_json=as_json,
             )
             raise SystemExit(1)
+
+        # Policy gate: only machine_ingest sources may be enabled.
+        if row.source_class != _RUNNABLE_CLASS:
+            emit_error(
+                f"Source '{source_key}' has class '{row.source_class}' and cannot be "
+                "enabled for automated ingestion.",
+                command="sources.enable",
+                error_code="SOURCE_NOT_RUNNABLE",
+                next_action="Only machine_ingest sources can be enabled for automated ingestion.",
+                source_key=source_key,
+                source_class=row.source_class,
+                as_json=as_json,
+            )
+            raise SystemExit(1)
+
         row.is_active = True
         db.commit()
     emit(

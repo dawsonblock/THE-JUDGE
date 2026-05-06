@@ -58,12 +58,17 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
             allowed_domains_json or '["decisions.fct-cf.gc.ca", "fct-cf.gc.ca"]'
         )
         self._public_record_authority = public_record_authority
+        # Evidence snapshot fields — populated during fetch().
+        self._raw_bytes: bytes | None = None
+        self._fetch_http_status: int | None = None
+        self._fetch_content_type: str | None = None
+        self._fetch_url: str | None = None
 
     def _parse_index(self, html: str) -> list[dict[str, Any]]:
         """Extract decision entries from the Federal Court index HTML.
 
-        TODO: Replace placeholder selectors with actual Federal Court HTML
-        structure once confirmed.
+        Looks for table rows containing an anchor tag and at least one cell.
+        Each returned dict has ``url``, ``headline``, and optional ``date``.
         """
         soup = BeautifulSoup(html, "html.parser")
         items: list[dict[str, Any]] = []
@@ -103,6 +108,11 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
             ) as client:
                 resp = client.get(self._base_url)
                 resp.raise_for_status()
+            # Preserve raw evidence bytes for snapshot contract.
+            self._raw_bytes = resp.content
+            self._fetch_http_status = resp.status_code
+            self._fetch_content_type = resp.headers.get("content-type", "text/html")
+            self._fetch_url = str(resp.url)
             return self._parse_index(resp.text)
         except Exception as exc:  # noqa: BLE001
             logger.error("Failed to fetch %s: %s", self._source_key, exc)
@@ -124,6 +134,7 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
                 continue
             records.append(
                 ParsedRecord(
+                    source_name=self._source_key,
                     source_key=self._source_key,
                     record_type=_RECORD_TYPE,
                     external_id=url or None,
@@ -142,6 +153,11 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
         try:
             raw = self.fetch()
             result.records_fetched = len(raw)
+            # Propagate evidence snapshot fields.
+            result.raw_snapshot_bytes = self._raw_bytes
+            result.fetch_http_status = self._fetch_http_status
+            result.fetch_content_type = self._fetch_content_type
+            result.fetch_url = self._fetch_url
             parsed = self.parse(raw)
             result.records_skipped = len(raw) - len(parsed)
             for p in parsed:

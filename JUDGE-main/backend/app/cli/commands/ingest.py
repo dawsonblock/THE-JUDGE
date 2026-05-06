@@ -17,12 +17,56 @@ def ingest() -> None:
     """Ingestion run management."""
 
 
+@ingest.command("enqueue")
+@click.argument("source_key")
+@click.pass_context
+def ingest_enqueue(ctx: click.Context, source_key: str) -> None:
+    """Enqueue an ingestion job for SOURCE_KEY (preferred for production use)."""
+    as_json: bool = ctx.obj.get("as_json", False)
+    with get_db_session() as db:
+        row = db.query(SourceRegistry).filter_by(source_key=source_key).first()
+        if row is None:
+            emit_error(
+                f"Source '{source_key}' not found.",
+                command="ingest.enqueue",
+                error_code="SOURCE_NOT_FOUND",
+                next_action="Run 'judgectl sources list' to see available sources.",
+                source_key=source_key,
+                as_json=as_json,
+            )
+            raise SystemExit(1)
+        if row.source_class != "machine_ingest":
+            emit_error(
+                f"Source '{source_key}' cannot be enqueued (source_class={row.source_class!r}).",
+                command="ingest.enqueue",
+                error_code="SOURCE_NOT_RUNNABLE",
+                next_action="Only sources with source_class='machine_ingest' can be enqueued.",
+                source_key=source_key,
+                source_class=row.source_class,
+                as_json=as_json,
+            )
+            raise SystemExit(1)
+    # In this runtime, enqueue is a thin wrapper that records intent.
+    # A real deployment would push to a task queue (Celery, ARQ, etc.).
+    emit(
+        {
+            "source_key": source_key,
+            "status": "enqueued",
+            "note": "Use 'judgectl ingest run SOURCE_KEY --sync' for synchronous execution.",
+        },
+        ok=True,
+        command="ingest.enqueue",
+        as_json=as_json,
+    )
+
+
 @ingest.command("run")
 @click.argument("source_key")
 @click.option("--limit", default=None, type=int, help="Max items to ingest.")
+@click.option("--sync", is_flag=True, default=True, help="Run synchronously (default; use for local debug).")
 @click.pass_context
-def ingest_run(ctx: click.Context, source_key: str, limit: int | None) -> None:
-    """Run ingestion for SOURCE_KEY synchronously."""
+def ingest_run(ctx: click.Context, source_key: str, limit: int | None, sync: bool) -> None:
+    """Run ingestion for SOURCE_KEY (synchronous by default; use --sync for local debug)."""
     # Lightweight registry-control import — no adapter chain triggered here.
     from app.ingestion.source_registry_ctl import check_ingestion_allowed
 

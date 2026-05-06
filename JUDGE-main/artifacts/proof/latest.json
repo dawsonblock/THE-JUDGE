@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "command": "audit.proof",
+  "timestamp": "2026-05-06T02:26:54.587984+00:00",
+  "checks": [
+    {
+      "name": "validate_workflows",
+      "ok": true
+    },
+    {
+      "name": "check_no_pyc",
+      "ok": true
+    },
+    {
+      "name": "check_source_keys",
+      "ok": true
+    },
+    {
+      "name": "check_statuses",
+      "ok": true
+    },
+    {
+      "name": "compileall",
+      "ok": true
+    },
+    {
+      "name": "cli_availability",
+      "ok": true
+    }
+  ],
+  "errors": []
+}

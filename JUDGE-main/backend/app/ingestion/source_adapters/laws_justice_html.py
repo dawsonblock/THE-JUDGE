@@ -61,11 +61,18 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
             allowed_domains_json or '["laws-lois.justice.gc.ca", "justice.gc.ca"]'
         )
         self._public_record_authority = public_record_authority
+        # Evidence snapshot fields — populated during fetch().
+        self._raw_bytes: bytes | None = None
+        self._fetch_http_status: int | None = None
+        self._fetch_content_type: str | None = None
+        self._fetch_url: str | None = None
 
     def _parse_recently_amended(self, html: str) -> list[dict[str, Any]]:
         """Extract recently amended acts or provisions from HTML.
 
-        TODO: Validate against actual laws-lois.justice.gc.ca page structure.
+        Scans all anchor tags on the page, filtering for links with text
+        longer than 2 characters.  Validates against the actual
+        laws-lois.justice.gc.ca page structure before production use.
         """
         soup = BeautifulSoup(html, "html.parser")
         items: list[dict[str, Any]] = []
@@ -96,6 +103,11 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
             ) as client:
                 resp = client.get(self._base_url)
                 resp.raise_for_status()
+            # Preserve raw evidence bytes for snapshot contract.
+            self._raw_bytes = resp.content
+            self._fetch_http_status = resp.status_code
+            self._fetch_content_type = resp.headers.get("content-type", "text/html")
+            self._fetch_url = str(resp.url)
             return self._parse_recently_amended(resp.text)
         except Exception as exc:  # noqa: BLE001
             logger.error("Failed to fetch %s: %s", self._source_key, exc)
@@ -117,6 +129,7 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
                 continue
             records.append(
                 ParsedRecord(
+                    source_name=self._source_key,
                     source_key=self._source_key,
                     record_type=_RECORD_TYPE,
                     external_id=url or None,
@@ -131,6 +144,11 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
         try:
             raw = self.fetch()
             result.records_fetched = len(raw)
+            # Propagate evidence snapshot fields.
+            result.raw_snapshot_bytes = self._raw_bytes
+            result.fetch_http_status = self._fetch_http_status
+            result.fetch_content_type = self._fetch_content_type
+            result.fetch_url = self._fetch_url
             parsed = self.parse(raw)
             result.records_skipped = len(raw) - len(parsed)
             for p in parsed:

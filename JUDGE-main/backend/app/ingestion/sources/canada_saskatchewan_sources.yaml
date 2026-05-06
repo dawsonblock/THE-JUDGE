@@ -371,7 +371,8 @@ sources:
     public_publish_default: true
     precision_level: province
     priority: 4
-    source_class: machine_ingest
+    source_class: needs_endpoint_configuration
+    admin_notes: "sk_legislature_html adapter not yet implemented; reclassified from machine_ingest. Reuses sk_courts_html parser in registry but requires dedicated Hansard parser with correct selectors."
 
   # ── Open Government Canada ────────────────────────────────────────────────
 
