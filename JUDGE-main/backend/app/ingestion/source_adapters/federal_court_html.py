@@ -21,6 +21,7 @@ Evidence contract: every run() call that fetches data must set
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 from datetime import datetime, timezone
@@ -90,6 +91,7 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
         public_record_authority: str | None = None,
         year: int | None = None,
         limit: int | None = None,
+        client: httpx.Client | None = None,
     ) -> None:
         self._source_key = source_key
         self._base_url = base_url
@@ -99,6 +101,7 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
         self._public_record_authority = public_record_authority
         self._year = year
         self._limit = limit  # max items to fetch (None = all)
+        self._client = client
         # Evidence snapshot fields — populated during fetch().
         self._raw_bytes: bytes | None = None
         self._fetch_http_status: int | None = None
@@ -160,8 +163,10 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
     def fetch(self) -> list[dict[str, Any]]:
         all_items: list[dict[str, Any]] = []
 
-        with httpx.Client(
-            timeout=30, headers={"User-Agent": "JudgeTracker-Research/1.0"}
+        with (
+            contextlib.nullcontext(self._client)
+            if self._client is not None
+            else httpx.Client(timeout=30, headers={"User-Agent": "JudgeTracker-Research/1.0"})
         ) as client:
             if self._year:
                 # Year-based paginated fetch

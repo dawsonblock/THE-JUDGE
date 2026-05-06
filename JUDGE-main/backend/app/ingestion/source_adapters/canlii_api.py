@@ -24,6 +24,7 @@ Evidence contract: every run() call that fetches data must set
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import Any
 
@@ -83,6 +84,7 @@ class CanLIIApiAdapter(CanadianSourceAdapter):
         databases: list[str] | None = None,
         result_count: int = 100,
         offset: int = 0,
+        client: httpx.Client | None = None,
     ) -> None:
         self._source_key = source_key
         self._base_url = (base_url or _CANLII_API_BASE).rstrip("/")
@@ -94,6 +96,7 @@ class CanLIIApiAdapter(CanadianSourceAdapter):
         self._databases = databases or _DEFAULT_SK_DATABASES
         self._result_count = min(result_count, 100)  # API max is 100
         self._offset = offset
+        self._client = client
         # Evidence snapshot fields — populated during fetch().
         self._raw_bytes: bytes | None = None
         self._fetch_http_status: int | None = None
@@ -164,9 +167,12 @@ class CanLIIApiAdapter(CanadianSourceAdapter):
         results: list[dict[str, Any]] = []
         first_raw_bytes: bytes | None = None
 
-        with httpx.Client(
-            timeout=30, headers={"User-Agent": "JudgeTracker-Research/1.0"}
-        ) as client:
+        ctx = (
+            contextlib.nullcontext(self._client)
+            if self._client is not None
+            else httpx.Client(timeout=30, headers={"User-Agent": "JudgeTracker-Research/1.0"})
+        )
+        with ctx as client:
             for db in self._databases:
                 cases, raw_bytes, http_status, content_type, fetch_url = (
                     self._fetch_database(db, client)

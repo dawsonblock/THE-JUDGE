@@ -8,6 +8,7 @@ Data source: https://opendata-saskatoon.opendata.arcgis.com/
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 from datetime import datetime, timezone
@@ -93,11 +94,13 @@ class SaskatoonCsvAdapter(CanadianSourceAdapter):
         base_url: str,
         allowed_domains_json: str | None = None,
         public_record_authority: str | None = None,
+        client: httpx.Client | None = None,
     ) -> None:
         self._source_key = source_key
         self._base_url = base_url
         self._allowed_domains_json = allowed_domains_json or "[]"
         self._public_record_authority = public_record_authority
+        self._client = client
         self._raw_bytes: bytes | None = None
         self._content_type: str = "application/geo+json"
 
@@ -114,7 +117,12 @@ class SaskatoonCsvAdapter(CanadianSourceAdapter):
             return []
 
         try:
-            with httpx.Client(timeout=60) as client:
+            ctx = (
+                contextlib.nullcontext(self._client)
+                if self._client is not None
+                else httpx.Client(timeout=60)
+            )
+            with ctx as client:
                 resp = client.get(url)
                 resp.raise_for_status()
             self._raw_bytes = resp.content
