@@ -1,5 +1,6 @@
 """judgectl audit — CI guard runners."""
 from __future__ import annotations
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,10 +21,16 @@ def _run_script_guard(name: str, script: Path, *args: str) -> dict:
             "ok": False,
             "detail": f"Script not found: {script}",
         }
+    env = {
+        **os.environ,
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPYCACHEPREFIX": "",
+    }
     result = subprocess.run(
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,
+        env=env,
         cwd=str(_PROJECT_ROOT),
     )
     ok = result.returncode == 0
@@ -65,7 +72,6 @@ def _run_compileall_guard() -> dict:
     directory so the check never creates __pycache__ in the source tree.
     This ensures check_no_pyc.sh passes regardless of proof command order.
     """
-    import os
     import tempfile
 
     app_dir = _PROJECT_ROOT / "backend" / "app"

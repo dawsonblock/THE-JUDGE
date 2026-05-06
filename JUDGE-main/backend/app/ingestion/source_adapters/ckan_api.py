@@ -10,6 +10,7 @@ CKAN API docs: https://docs.ckan.org/en/stable/api/
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import Any
 
@@ -59,6 +60,7 @@ class CKANApiAdapter(CanadianSourceAdapter):
         resource_id: str | None = None,
         allowed_domains_json: str | None = None,
         public_record_authority: str = "official_statistics",
+        client: httpx.Client | None = None,
     ) -> None:
         self._source_key = source_key
         self._base_url = base_url.rstrip("/")
@@ -66,6 +68,7 @@ class CKANApiAdapter(CanadianSourceAdapter):
         self._allowed_domains_json = allowed_domains_json or "[]"
         self._public_record_authority = public_record_authority
         self._record_type = _RECORD_TYPE_MAP.get(source_key, "ReviewItem")
+        self._client = client
 
     def _ckan_api_url(self) -> str:
         """Construct CKAN datastore_search API URL."""
@@ -87,9 +90,12 @@ class CKANApiAdapter(CanadianSourceAdapter):
             )
             return []
         try:
-            with httpx.Client(
-                timeout=60, headers={"User-Agent": "JudgeTracker-Research/1.0"}
-            ) as client:
+            ctx = (
+                contextlib.nullcontext(self._client)
+                if self._client is not None
+                else httpx.Client(timeout=60, headers={"User-Agent": "JudgeTracker-Research/1.0"})
+            )
+            with ctx as client:
                 resp = client.get(api_url)
                 resp.raise_for_status()
             data = resp.json()

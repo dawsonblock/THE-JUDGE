@@ -452,16 +452,17 @@ def run_source_now(
             },
         )
 
-    # Enqueue via the in-process ingestion queue and execute synchronously.
-    # The queue tracks job state and returns a job_id for status polling.
+    # Enqueue via the in-process ingestion queue and return immediately.
+    # The caller must poll GET /api/admin/ingestion-runs/{run_id} or
+    # judgectl ingest job-status JOB_ID for the final result.
     # In a production deployment, replace InProcessIngestionQueue with a
-    # Celery/ARQ task queue; the interface (enqueue/run_job) stays the same.
-    from app.workers.ingestion_queue import get_ingestion_queue, JobState
+    # Celery/ARQ task queue; the interface (enqueue) stays the same.
+    from app.workers.ingestion_queue import get_ingestion_queue
 
     queue = get_ingestion_queue()
     job_id = queue.enqueue(source_key)
 
-    # Log the enqueue mutation before execution
+    # Log the enqueue mutation.
     log_mutation(
         action="source.run",
         entity_type="source_registry",
@@ -471,25 +472,19 @@ def run_source_now(
         actor=actor,
     )
 
-    # Execute the job synchronously in this process
-    job = queue.run_job(job_id)
-
-    if job is None:
-        raise HTTPException(status_code=500, detail="Job was lost after enqueue.")
-
     return {
-        "run_id": job.run_id,
+        "run_id": None,
         "job_id": job_id,
         "source_key": source_key,
-        "status": job.state.value,
-        "records_fetched": job.records_fetched,
+        "status": PENDING,
+        "records_fetched": 0,
         "records_skipped": 0,
-        "adapter_records": job.created_records + job.review_items,
-        "created_records": job.created_records,
+        "adapter_records": 0,
+        "created_records": 0,
         "duplicates_skipped": 0,
-        "review_items": job.review_items,
-        "errors": [job.error] if job.error else [],
-        "success": job.state == JobState.COMPLETED,
+        "review_items": 0,
+        "errors": [],
+        "success": False,
     }
 
 
