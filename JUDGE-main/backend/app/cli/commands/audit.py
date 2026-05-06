@@ -1,8 +1,5 @@
 """judgectl audit — CI guard runners."""
-
 from __future__ import annotations
-
-import compileall
 import subprocess
 import sys
 from pathlib import Path
@@ -62,17 +59,38 @@ def _run_shell_guard(name: str, script: Path) -> dict:
 
 
 def _run_compileall_guard() -> dict:
-    """Run Python compile check on the backend app directory."""
+    """Run Python compile check on the backend app directory.
+
+    Uses PYTHONPYCACHEPREFIX to redirect all .pyc files to a temporary
+    directory so the check never creates __pycache__ in the source tree.
+    This ensures check_no_pyc.sh passes regardless of proof command order.
+    """
+    import os
+    import tempfile
+
     app_dir = _PROJECT_ROOT / "backend" / "app"
-    ok = compileall.compile_dir(
-        str(app_dir),
-        quiet=2,
-        force=True,
-    )
+    scripts_dir = _PROJECT_ROOT / "scripts"
+    with tempfile.TemporaryDirectory() as pycache_dir:
+        env = {**os.environ, "PYTHONPYCACHEPREFIX": pycache_dir}
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m", "compileall",
+                "-q",
+                str(app_dir),
+                str(scripts_dir),
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=str(_PROJECT_ROOT),
+        )
+    ok = result.returncode == 0
+    detail = "Python compile check passed" if ok else (result.stderr.strip() or result.stdout.strip())[:500]
     return {
         "name": "compileall",
-        "ok": bool(ok),
-        "detail": "Python compile check passed" if ok else "Python compile check failed",
+        "ok": ok,
+        "detail": detail,
     }
 
 

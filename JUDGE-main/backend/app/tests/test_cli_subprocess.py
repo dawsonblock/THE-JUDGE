@@ -153,13 +153,37 @@ def test_subprocess_sources_validate_json() -> None:
 # ── audit guards ─────────────────────────────────────────────────────────────
 
 
-def test_subprocess_audit_guards_json() -> None:
-    """judgectl --json audit guards must return a JSON envelope with checks list."""
+def test_subprocess_audit_guards_shape() -> None:
+    """judgectl --json audit guards must return a valid JSON envelope with checks list."""
     proc, data = _run_json("audit", "guards")
-    # Guards may fail in CI if scripts are missing; we verify the shape only.
+    # Shape test: always verify the envelope structure.
     assert isinstance(data.get("ok"), bool)
     assert data["command"] == "audit.guards"
     assert "data" in data
+    assert isinstance(data["data"].get("checks"), list)
+    for check in data["data"]["checks"]:
+        assert "name" in check
+        assert "ok" in check
+
+
+def test_subprocess_audit_guards_all_pass() -> None:
+    """judgectl --json audit guards must exit 0 and report ok=true with all checks passing.
+
+    This is the proof-mode test.  All CI guards must pass in a clean environment.
+    """
+    proc, data = _run_json("audit", "guards")
+    assert proc.returncode == 0, (
+        f"audit guards exited non-zero.\n"
+        f"stdout: {proc.stdout[:500]}\nstderr: {proc.stderr[:200]}"
+    )
+    assert data["ok"] is True, (
+        f"audit guards returned ok=false.\n"
+        f"Failing checks: {[c for c in data.get('data', {}).get('checks', []) if not c.get('ok')]}"
+    )
+    assert data["data"]["all_passed"] is True, (
+        f"audit guards all_passed=false.\n"
+        f"Errors: {data.get('data', {}).get('errors', [])}"
+    )
 
 
 # ── blocked ingestion ─────────────────────────────────────────────────────────

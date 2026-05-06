@@ -160,6 +160,30 @@ def run_ingestion_job(payload: dict[str, Any]) -> dict[str, Any]:
                 "message": str(exc),
             }
 
+        # Detect missing API key errors — these should be hard failures, not
+        # silent completed_with_errors runs that look like success.
+        missing_key_errors = [
+            e for e in result.errors
+            if "api_key" in e.lower() or "api key" in e.lower() or "CANLII_API_KEY" in e
+        ]
+        if missing_key_errors:
+            run_record.status = FAILED
+            run_record.finished_at = datetime.now(timezone.utc)
+            run_record.error_count = len(result.errors)
+            db.commit()
+            update_source_health(db, source_key, run_record)
+            db.commit()
+            return {
+                "ok": False,
+                "error_code": "MISSING_API_KEY",
+                "source_key": source_key,
+                "run_id": run_id,
+                "message": missing_key_errors[0],
+                "next_action": (
+                    f"Set the required API key environment variable before running '{source_key}'."
+                ),
+            }
+
         # Check evidence bytes contract.
         raw_snapshot_preserved = bool(result.raw_snapshot_bytes)
         if not raw_snapshot_preserved:

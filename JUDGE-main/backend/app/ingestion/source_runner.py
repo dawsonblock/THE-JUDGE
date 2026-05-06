@@ -157,7 +157,14 @@ def persist_ingestion_result(
     """
     summary = RunPersistSummary()
 
-    if not result.created_records and not result.review_items:
+    # Always create a snapshot when raw bytes exist, even if no records were parsed.
+    # A zero-result run is still evidence: we fetched URL X at time Y with HTTP status Z.
+    # Skipping the snapshot loses audit information about what the adapter saw.
+    has_records = bool(result.created_records or result.review_items)
+    has_raw_bytes = bool(result.raw_snapshot_bytes)
+
+    if not has_records and not has_raw_bytes:
+        # Nothing to persist: no records and no raw evidence bytes.
         return summary
 
     snapshot = _create_snapshot(
@@ -169,6 +176,11 @@ def persist_ingestion_result(
         content_type=result.fetch_content_type,
         fetch_url=result.fetch_url,
     )
+
+    if not has_records:
+        # Snapshot-only run: raw bytes preserved, no parsed records.
+        # This is valid evidence of a zero-result fetch.
+        return summary
 
     for record in result.created_records:
         if _insert_crime_incident(db, record, snapshot):

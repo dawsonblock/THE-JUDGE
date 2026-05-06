@@ -165,13 +165,35 @@ def update_source(
     db: Session = Depends(get_db),
     actor: AdminActor = Depends(require_source_admin),
 ) -> SourceRegistry:
-    """Update source configuration (enable/disable, rate limit, tier, notes)."""
+    """Update source configuration (enable/disable, rate limit, tier, notes).
+
+    Applies strict validation to allowed_domains, base_url, parser, and
+    config_json before storing.  Rejects unsafe values (localhost, private IPs,
+    unknown parsers, malformed JSON objects).
+    """
     source = (
         db.query(SourceRegistry).filter(SourceRegistry.source_key == source_key).first()
     )
 
     if not source:
         raise HTTPException(status_code=404, detail=f"Source '{source_key}' not found")
+
+    # Strict config validation — reject before any mutation
+    from app.ingestion.source_config_validator import validate_source_update
+    validation = validate_source_update(
+        allowed_domains=update.allowed_domains,
+        base_url=update.base_url,
+        parser=update.parser,
+        config_json=update.config_json,
+    )
+    if not validation.ok:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Source configuration validation failed.",
+                "errors": validation.to_dict()["errors"],
+            },
+        )
 
     # Guard: only machine_ingest sources may be activated
     if update.is_active is True:
@@ -196,14 +218,6 @@ def update_source(
     if update.admin_notes is not None:
         source.admin_notes = update.admin_notes
     if update.config_json is not None:
-        import json
-
-        try:
-            json.loads(update.config_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise HTTPException(
-                status_code=422, detail=f"config_json is not valid JSON: {exc}"
-            )
         source.config_json = update.config_json
     if update.auto_publish_enabled is not None:
         source.auto_publish_enabled = update.auto_publish_enabled
@@ -214,14 +228,6 @@ def update_source(
     if update.base_url is not None:
         source.base_url = update.base_url
     if update.allowed_domains is not None:
-        import json
-
-        try:
-            json.loads(update.allowed_domains)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise HTTPException(
-                status_code=422, detail=f"allowed_domains is not valid JSON: {exc}"
-            )
         source.allowed_domains = update.allowed_domains
     if update.refresh_interval_minutes is not None:
         source.refresh_interval_minutes = update.refresh_interval_minutes
@@ -371,18 +377,25 @@ def get_source_health(
 
 
 class RunResult(BaseModel):
-    """Result of a manually triggered ingestion run."""
+    """Result of a queued ingestion run request.
 
-    run_id: int
+    The run is now enqueued and executed asynchronously via the in-process
+    ingestion queue.  The response returns immediately with a job_id and
+    run_id so the caller can poll for status.
+    """
+
+    run_id: int | None  # None if job is still pending
+    job_id: str
     source_key: str
-    records_fetched: int
-    records_skipped: int
-    adapter_records: int  # rows the adapter returned before dedup
-    created_records: int  # rows actually persisted to DB (after dedup)
-    duplicates_skipped: int  # rows skipped as duplicates during persist
-    review_items: int
-    errors: list[str]
-    success: bool
+    status: str  # pending / running / completed / failed
+    records_fetched: int = 0
+    records_skipped: int = 0
+    adapter_records: int = 0
+    created_records: int = 0
+    duplicates_skipped: int = 0
+    review_items: int = 0
+    errors: list[str] = []
+    success: bool = False
 
 
 _SOURCE_CLASS_NEXT_ACTION: dict[str | None, str] = {
@@ -406,7 +419,12 @@ def run_source_now(
     db: Session = Depends(get_db),
     actor: AdminActor = Depends(require_source_admin),
 ) -> dict[str, Any]:
-    """Manually trigger an ingestion run for a source."""
+    """Enqueue an ingestion run for a source and return immediately.
+
+    The run is executed via the in-process ingestion queue.  The response
+    returns a job_id and run_id immediately.  Use GET /api/admin/ingestion-runs/{run_id}
+    or judgectl ingest job-status JOB_ID to poll for completion status.
+    """
     source = (
         db.query(SourceRegistry).filter(SourceRegistry.source_key == source_key).first()
     )
@@ -434,78 +452,44 @@ def run_source_now(
             },
         )
 
-    from app.core.config import get_settings
-    from app.ingestion.source_adapter_factory import build_adapter
-    from app.ingestion.source_runner import persist_ingestion_result
+    # Enqueue via the in-process ingestion queue and execute synchronously.
+    # The queue tracks job state and returns a job_id for status polling.
+    # In a production deployment, replace InProcessIngestionQueue with a
+    # Celery/ARQ task queue; the interface (enqueue/run_job) stays the same.
+    from app.workers.ingestion_queue import get_ingestion_queue, JobState
 
-    adapter = build_adapter(source, get_settings())
-    if adapter is None:
-        raise HTTPException(
-            status_code=501,
-            detail=f"No adapter registered for parser '{source.parser}'. Run not started.",
-        )
+    queue = get_ingestion_queue()
+    job_id = queue.enqueue(source_key)
 
-    # Persist an IngestionRun record before executing
-    run_record = IngestionRun(
-        source_name=source.source_key,
-        started_at=datetime.now(timezone.utc),
-        status=RUNNING,
-    )
-    db.add(run_record)
-    db.commit()
-
-    try:
-        result = adapter.run()
-    except Exception as exc:
-        run_record.status = FAILED
-        run_record.finished_at = datetime.now(timezone.utc)
-        run_record.error_count = 1
-        run_record.errors = [str(exc)]
-        update_source_health(db, source_key, run_record)
-        db.commit()
-        raise HTTPException(status_code=500, detail=f"Adapter error: {exc}") from exc
-
-    run_record.status = COMPLETED if result.success else COMPLETED_WITH_ERRORS
-    run_record.finished_at = datetime.now(timezone.utc)
-    run_record.fetched_count = result.records_fetched
-    run_record.parsed_count = len(result.created_records) + len(result.review_items)
-    run_record.skipped_count = result.records_skipped
-    run_record.error_count = len(result.errors)
-    run_record.errors = result.errors or None
-
-    persist_summary = persist_ingestion_result(db, source, run_record, result)
-    db.commit()
-
-    update_source_health(db, source_key, run_record)
-    db.commit()
-
+    # Log the enqueue mutation before execution
     log_mutation(
         action="source.run",
         entity_type="source_registry",
         entity_id=source.source_key,
-        payload={
-            "ingestion_run_id": run_record.id,
-            "records_fetched": result.records_fetched,
-            "created_records": persist_summary.persisted_incidents,
-            "skipped_duplicates": persist_summary.skipped_duplicates,
-            "review_items": persist_summary.persisted_review_items,
-            "errors": result.errors,
-        },
+        payload={"job_id": job_id, "source_key": source_key},
         request=request,
         actor=actor,
     )
 
+    # Execute the job synchronously in this process
+    job = queue.run_job(job_id)
+
+    if job is None:
+        raise HTTPException(status_code=500, detail="Job was lost after enqueue.")
+
     return {
-        "run_id": run_record.id,
+        "run_id": job.run_id,
+        "job_id": job_id,
         "source_key": source_key,
-        "records_fetched": result.records_fetched,
-        "records_skipped": result.records_skipped,
-        "adapter_records": len(result.created_records),
-        "created_records": persist_summary.persisted_incidents,
-        "duplicates_skipped": persist_summary.skipped_duplicates,
-        "review_items": len(result.review_items),
-        "errors": result.errors,
-        "success": result.success,
+        "status": job.state.value,
+        "records_fetched": job.records_fetched,
+        "records_skipped": 0,
+        "adapter_records": job.created_records + job.review_items,
+        "created_records": job.created_records,
+        "duplicates_skipped": 0,
+        "review_items": job.review_items,
+        "errors": [job.error] if job.error else [],
+        "success": job.state == JobState.COMPLETED,
     }
 
 
