@@ -1,75 +1,203 @@
 <div align="center">
 
-# JUDGE Atlas
+<br/>
 
-**A map-first transparency platform for public court records and verified incident data.**
+# ⚖️ JUDGE Atlas
+
+### A map-first transparency platform for public court records and verified incident data.
+
+<br/>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-research%20alpha-orange.svg)](https://github.com/dawsonblock/JUDGE/issues)
+[![Status](https://img.shields.io/badge/status-research%20alpha-orange.svg)](https://github.com/dawsonblock/THE-JUDGE/issues)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB.svg?logo=python&logoColor=white)](backend/pyproject.toml)
 [![Node](https://img.shields.io/badge/Node.js-20+-339933.svg?logo=node.js&logoColor=white)](frontend/package.json)
-[![Next.js](https://img.shields.io/badge/Next.js-14-black.svg?logo=next.js&logoColor=white)](frontend/package.json)
+[![Next.js](https://img.shields.io/badge/Next.js-14-000000.svg?logo=next.js&logoColor=white)](frontend/package.json)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688.svg?logo=fastapi&logoColor=white)](backend/pyproject.toml)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+PostGIS-4169E1.svg?logo=postgresql&logoColor=white)](backend/pyproject.toml)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2BPostGIS-4169E1.svg?logo=postgresql&logoColor=white)](backend/pyproject.toml)
+[![Tests](https://img.shields.io/badge/tests-21%20passing-brightgreen.svg)](backend/app/tests)
 
-[Documentation](./docs) &nbsp;·&nbsp; [Deployment Guide](./DEPLOYMENT.md) &nbsp;·&nbsp; [Report Issue](../../issues) &nbsp;·&nbsp; [API Reference](./docs/API.md)
+<br/>
+
+**[Documentation](./docs)** &nbsp;·&nbsp; **[Deployment Guide](./DEPLOYMENT.md)** &nbsp;·&nbsp; **[Report Issue](../../issues)** &nbsp;·&nbsp; **[API Reference](./docs/API.md)**
+
+<br/>
 
 </div>
 
 ---
 
-## Overview
+## What Is This?
 
-JUDGE Atlas maps federal court events — sentencing, detention orders, release decisions — to **verified public sources**. Every record links to an official court document or police open-data feed. Records must pass automated privacy filters and human review before appearing on the map.
+JUDGE Atlas maps federal court events — sentencing, detention orders, release decisions — to **verified public sources**. Every record links to an official court document or police open-data feed. Records pass automated privacy filters and human review before appearing on the map.
 
-> **Research Alpha** — hardened prototype, not production legal infrastructure. See [Known Gaps](#known-gaps).
+> **Research Alpha** — this is a hardened prototype, not production legal infrastructure. See [Known Gaps](#known-gaps).
 
 ---
 
-## Features
+## Highlights
 
-| | |
-|---|---|
-| **Source required** | Every record links to an official source URL. No unattributed data. |
-| **Privacy by default** | Automatic redaction + anonymized defendants. No personal addresses exposed. |
-| **Map-first design** | Geographic exploration at court-level precision, never home address resolution. |
-| **Judge tracking** | Connect events to judges with verified source evidence. |
-| **Human review queue** | All records reviewed before public display. Fail-closed by design. |
-| **Open data API** | GeoJSON endpoints for researchers and journalists. MIT licensed. |
+<table>
+<tr>
+<td width="50%">
+
+**🔗 Source-required records**
+Every record links to a verified official source URL. No unattributed data, ever.
+
+**🔒 Privacy by default**
+Automatic redaction, anonymized defendants. No personal addresses exposed.
+
+**🗺️ Map-first design**
+Geographic exploration at court-level precision — never home-address resolution.
+
+</td>
+<td width="50%">
+
+**👨‍⚖️ Judge tracking**
+Connect events to judges with verified source evidence.
+
+**✅ Human review queue**
+All records reviewed before public display. Fail-closed by design.
+
+**📡 Open data API**
+GeoJSON endpoints for researchers and journalists. MIT licensed.
+
+</td>
+</tr>
+</table>
 
 ---
 
 ## Technology Stack
 
 | Layer | Technology | Notes |
-|-------|------------|-------|
+|-------|-----------|-------|
 | **API** | Python 3.11, FastAPI 0.111 | OpenAPI docs at `/docs` |
-| **Database** | PostgreSQL 16, PostGIS | Spatial queries; geom index in place |
+| **Database** | PostgreSQL 16 + PostGIS | Spatial queries; geom index in place |
 | **Frontend** | Next.js 14, React 18 | App Router; SSR disabled for map components |
-| **Map (v2)** | MapLibre GL JS 4.x | OpenFreeMap tiles — no API key required |
-| **Map (legacy)** | Leaflet 1.x | Original map route `/map` |
+| **Map v2** | MapLibre GL JS 4.x | OpenFreeMap tiles — no API key required |
+| **Map legacy** | Leaflet 1.x | Original `/map` route |
+| **CLI** | Click 8.1, `judgectl` | Local ingestion management; see [CLI Reference](#cli-judgectl) |
 | **Auth** | Token-based (prototype) | See [Known Gaps](#known-gaps) — not production-ready |
-| **Testing** | pytest | `./scripts/verify_backend.sh` |
+| **Testing** | pytest, 21 tests | `./scripts/verify_backend.sh` |
+
+---
+
+## Quick Start
+
+### Option 1 — Docker (Recommended)
+
+```bash
+cd JUDGE-main
+cp .env.example .env
+docker compose up --build
+```
+
+### Option 2 — Local Development
+
+<details>
+<summary><b>Prerequisites</b></summary>
+
+- Python 3.11+ with `pyenv` (see `backend/pyproject.toml`)
+- Node.js 20
+- PostgreSQL 16 with PostGIS extension
+
+</details>
+
+**Backend (Terminal 1):**
+```bash
+cd JUDGE-main/backend
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[test]"
+createdb judgetracker
+python -m alembic upgrade head
+JTA_APP_ENV=development uvicorn app.main:app --reload --port 8000
+```
+
+**Frontend (Terminal 2):**
+```bash
+cd JUDGE-main/frontend
+npm install && npm run dev
+```
+
+### Available URLs
+
+| URL | Description |
+|-----|-------------|
+| `http://localhost:3000` | Frontend dashboard |
+| `http://localhost:3000/map-v2` | MapLibre GL map (v2) |
+| `http://localhost:3000/map` | Leaflet map (legacy) |
+| `http://localhost:8000/health` | Backend health check |
+| `http://localhost:8000/docs` | Swagger UI |
+| `http://localhost:8000/api/map/events` | GeoJSON court events |
+| `http://localhost:8000/api/map/crime-incidents` | GeoJSON crime incidents |
+
+```bash
+# quick smoke test
+curl http://localhost:8000/health
+curl "http://localhost:8000/api/map/events"
+```
+
+> Sample data auto-seeds when `JTA_AUTO_SEED=true`. No CourtListener token required for local dev.
+
+---
+
+## CLI — `judgectl`
+
+The `judgectl` CLI manages ingestion sources and runs local ingest jobs without touching the HTTP API.
+
+```bash
+pip install -e ".[cli]"          # installs Click entry-point
+judgectl --help
+```
+
+### Commands
+
+```
+judgectl [--json] health              Check backend + DB connectivity
+
+judgectl [--json] sources list        List all registered ingestion sources
+judgectl [--json] sources info KEY    Show full detail for a source
+judgectl [--json] sources enable KEY  --yes  Mark source active
+judgectl [--json] sources disable KEY --yes  Mark source inactive
+
+judgectl [--json] ingest run KEY      Run ingestion for KEY synchronously
+judgectl [--json] ingest status RUN_ID  Show run record
+
+judgectl [--json] audit list          Show recent ingestion audit trail
+judgectl [--json] audit show RUN_ID   Detailed audit for a single run
+```
+
+Pass `--json` to any command to receive machine-readable output:
+
+```bash
+$ judgectl --json sources list | jq '.[0].source_key'
+"saskatoon_police_open_data"
+```
+
+**Gate enforcement:** `ingest run` refuses to start unless the source exists, has `source_class=machine_ingest`, and is marked active. Gate failures emit structured error JSON with `error_code` and `next_action` hints.
+
+---
 
 ---
 
 ## Data Sources
 
-Records in Judge Atlas come from **verified sources only**:
+All records come from **verified official sources only**:
 
 | Source | Description |
 |--------|-------------|
 | **Court Records** | Federal court dockets via [CourtListener](https://www.courtlistener.com/) (RECAP/PACER) |
 | **Police Open Data** | Official crime statistics from participating departments |
 | **Government Stats** | Verified aggregate reports |
-| **News Context** | Secondary context only (never primary source) |
+| **News Context** | Secondary context only — never a primary source |
 
-**Publication Gate** — All records must pass these checks before appearing on the map:
+**Publication Gate** — every record must pass before appearing on the map:
 
-- ✅ Valid source URL required
-- ✅ Reviewed and approved by admin  
+- ✅ Valid official source URL
+- ✅ Reviewed and approved by a human admin
 - ✅ No personal addresses or identifying details
-- ✅ Privacy-safe location precision (city/neighborhood level)
+- ✅ Privacy-safe location precision (city/neighbourhood level)
 
 ---
 
@@ -88,20 +216,24 @@ Records in Judge Atlas come from **verified sources only**:
 │   │   │   ├── map.py                   GeoJSON map endpoints
 │   │   │   └── public_events.py         Public event/case/judge API
 │   │   ├── auth/                        Token auth + feature flags
+│   │   ├── cli/                         judgectl CLI (Click 8)
+│   │   │   ├── main.py                  Entry-point group
+│   │   │   ├── output.py                Structured JSON/human output
+│   │   │   └── commands/                health, sources, ingest, audit
 │   │   ├── core/                        Pydantic settings
 │   │   ├── db/                          SQLAlchemy + PostGIS
-│   │   ├── ingestion/                   Data adapters
+│   │   ├── ingestion/                   Data adapters + source registry
 │   │   ├── models/                      SQLAlchemy ORM
 │   │   ├── schemas/                     Pydantic schemas
-│   │   ├── seed/                        Sample data
-│   │   └── tests/                       pytest suite
+│   │   ├── seed/                        Sample + registry seed data
+│   │   └── tests/                       pytest suite (21 tests)
 │   ├── Dockerfile.backend
 │   └── pyproject.toml
 │
 ├── frontend/                            Next.js 14 frontend
 │   ├── app/
-│   │   ├── map/                         Leaflet map route (legacy)
-│   │   ├── map-v2/                      MapLibre GL map route (v2)
+│   │   ├── map-v2/                      MapLibre GL map (v2)
+│   │   ├── map/                         Leaflet map (legacy)
 │   │   ├── judges/                      Judge index + detail pages
 │   │   ├── cases/                       Case pages
 │   │   └── admin/                       Admin review queue UI
@@ -111,7 +243,7 @@ Records in Judge Atlas come from **verified sources only**:
 │   │   │   ├── JudgeClusterLayer.tsx    GeoJSON source + cluster layers
 │   │   │   ├── JudgeMapPopup.tsx        Click-to-popup detail card
 │   │   │   ├── JudgeMapControls.tsx     Zoom / layer toggle controls
-│   │   │   ├── JudgeMapLegend.tsx       Layer color legend
+│   │   │   ├── JudgeMapLegend.tsx       Layer colour legend
 │   │   │   ├── JudgeRelationshipArcs.tsx  Arc layer (stub, pending API)
 │   │   │   └── JudgeMapDrawerBridge.tsx   Drawer↔map sync bridge
 │   │   └── crime-map/                   Leaflet map components (legacy)
@@ -287,9 +419,12 @@ Judge ──< Event >── Case ──< CaseParty >── Defendant
 CrimeIncident   (separate layer — NOT linked to judges/cases)
 EvidenceReview  (audit log of every review decision)
 ReviewItem      (AI-generated evidence-clerk draft)
+
+SourceRegistry  (registered ingestion sources + enabled/disabled state)
+IngestionRun    (per-run audit record: source, started_at, status, row counts)
 ```
 
-> **Fail-Closed:** All entities carry `review_status` and `public_visibility`. Nothing appears on the public API until `public_visibility=True` with approved `review_status`.
+> **Fail-Closed:** All entities carry `review_status` and `public_visibility`. Nothing appears on the public API until `public_visibility=True` with an approved `review_status`. Ingestion is additionally gated by `SourceRegistry` — only sources with `source_class=machine_ingest` and `is_active=True` may run.
 
 ---
 
@@ -318,10 +453,17 @@ ReviewItem      (AI-generated evidence-clerk draft)
 
 Set `COURTLISTENER_API_TOKEN` in `.env`. The adapter targets the v4 REST API (`/api/rest/v4/dockets/`), fetches RECAP/PACER docket entries, and persists them as `Event` + `LegalSource` rows.
 
+Trigger a run locally with the CLI:
+
+```bash
+judgectl ingest run courtlistener_recap
+```
+
 - **Rate limiting:** Configurable max pages, dockets per run, timeout
 - **Resilience:** Retry/backoff on 429 and 5xx
 - **Concurrency:** Ingestion lock prevents concurrent runs
 - **Scope:** PACER-direct document purchasing intentionally excluded
+- **Gate:** Source must be registered in `SourceRegistry` with `source_class=machine_ingest` and `is_active=True`
 
 ### Manual CSV Import
 
@@ -428,13 +570,14 @@ All decisions logged to `EvidenceReview` and queryable via `GET /api/admin/revie
 
 | Check | Status | Notes |
 |-------|--------|-------|
-| `compileall` | See CI | Run `./scripts/verify_backend.sh` |
-| `pytest` | See CI | Run `./scripts/verify_backend.sh` |
+| `compileall` | ✅ Passing | Run `./scripts/verify_backend.sh` |
+| `pytest` | ✅ 21 passing | Run `./scripts/verify_backend.sh` |
 | Alembic migrations | See CI | SQLite test in verify script |
 | Frontend lint/typecheck/build | See CI | Run `./scripts/verify_frontend.sh` |
 | Docker Compose | Manual | Manual verification required |
 | PostGIS geometry | Ready | Migration exists; bbox uses lat/lon |
 | API split | Complete | Separate incidents/aggregates endpoints |
+| CLI (`judgectl`) | ✅ Implemented | `health`, `sources`, `ingest`, `audit` |
 
 ---
 
