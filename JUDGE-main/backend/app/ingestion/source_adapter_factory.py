@@ -95,6 +95,38 @@ def build_adapter(
         if resource_id:
             common_kwargs["resource_id"] = resource_id
 
+    if parser_key == "canlii_api":
+        databases = config.get("databases")
+        if databases:
+            common_kwargs["databases"] = databases
+        result_count = config.get("result_count")
+        if result_count:
+            common_kwargs["result_count"] = int(result_count)
+        offset = config.get("offset")
+        if offset is not None:
+            common_kwargs["offset"] = int(offset)
+
+    if parser_key == "federal_court_html":
+        year = config.get("year")
+        if year:
+            common_kwargs["year"] = int(year)
+        limit = config.get("limit")
+        if limit:
+            common_kwargs["limit"] = int(limit)
+
+    if parser_key == "scc_lexum_api":
+        # Lexum API key from settings (JTA_LEXUM_API_KEY) or LEXUM_API_KEY env var
+        import os
+        lexum_key = getattr(settings, "lexum_api_key", None) or os.environ.get("LEXUM_API_KEY")
+        if lexum_key and not common_kwargs.get("api_key"):
+            common_kwargs["api_key"] = lexum_key
+
+    if parser_key == "canlii_api":
+        # CanLII API key from settings (JTA_CANLII_API_KEY)
+        canlii_key = getattr(settings, "canlii_api_key", None)
+        if canlii_key and not common_kwargs.get("api_key"):
+            common_kwargs["api_key"] = canlii_key
+
     source_class = getattr(source, "source_class", None)
     if source_class != "machine_ingest":
         raise ValueError(

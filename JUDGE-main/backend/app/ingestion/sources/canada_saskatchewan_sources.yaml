@@ -133,12 +133,12 @@ sources:
     public_record_authority: official_court_record
     license: "Crown copyright – public access"
     terms_url: "https://www.sasklawcourts.ca"
-    base_url: "https://sasklawcourts.ca/saskatchewan-court-decisions/"
-    allowed_domains: ["sasklawcourts.ca", "www.sasklawcourts.ca", "canlii.org", "www.canlii.org"]
-    fetch_method: web_scrape
+    base_url: "https://api.canlii.org/v1"
+    allowed_domains: ["api.canlii.org", "canlii.org", "www.canlii.org"]
+    fetch_method: api
     update_cadence: daily
     refresh_interval_minutes: 1440
-    parser: sk_courts_html
+    parser: canlii_api
     creates: ["ReviewItem"]
     enabled_default: false
     auto_publish_enabled: false
@@ -147,7 +147,8 @@ sources:
     precision_level: city_centroid
     priority: 2
     source_class: machine_ingest
-    admin_notes: "Validated 2026-05-06: SK Courts publishes decisions on CanLII. This adapter fetches the decisions landing page and extracts CanLII database links. CanLII blocks automated scraping (403); records are reference links requiring manual review."
+    config_json: '{"databases": ["skkb"]}'
+    admin_notes: "Validated 2026-05-06: Uses CanLII API (api.canlii.org/v1). Requires CANLII_API_KEY env var. Database: skkb (Saskatchewan Court of King's Bench). Register at https://www.canlii.org/en/info/api.html"
 
   - source_key: sk_courts_ca_decisions
     source_name: "Saskatchewan Court of Appeal – Decisions"
@@ -161,12 +162,12 @@ sources:
     public_record_authority: official_court_record
     license: "Crown copyright – public access"
     terms_url: "https://www.sasklawcourts.ca"
-    base_url: "https://sasklawcourts.ca/saskatchewan-court-decisions/"
-    allowed_domains: ["sasklawcourts.ca", "www.sasklawcourts.ca", "canlii.org", "www.canlii.org"]
-    fetch_method: web_scrape
+    base_url: "https://api.canlii.org/v1"
+    allowed_domains: ["api.canlii.org", "canlii.org", "www.canlii.org"]
+    fetch_method: api
     update_cadence: daily
     refresh_interval_minutes: 1440
-    parser: sk_courts_html
+    parser: canlii_api
     creates: ["ReviewItem"]
     enabled_default: false
     auto_publish_enabled: false
@@ -175,7 +176,8 @@ sources:
     precision_level: city_centroid
     priority: 2
     source_class: machine_ingest
-    admin_notes: "Validated 2026-05-06: SK Courts publishes decisions on CanLII. Shares landing page with QB; parser extracts CanLII database links."
+    config_json: '{"databases": ["skca"]}'
+    admin_notes: "Validated 2026-05-06: Uses CanLII API (api.canlii.org/v1). Requires CANLII_API_KEY env var. Database: skca (Saskatchewan Court of Appeal). Register at https://www.canlii.org/en/info/api.html"
 
   # ── Statistics Canada ─────────────────────────────────────────────────────
 

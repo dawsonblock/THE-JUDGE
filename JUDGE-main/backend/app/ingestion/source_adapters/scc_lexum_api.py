@@ -142,8 +142,14 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
 
     def fetch(self) -> list[dict[str, Any]]:
         if self._api_key:
+            # Lexum API key is present. The public RSS feed provides the last
+            # 100 decisions; for historical bulk access, the Lexum search API
+            # at https://lexum.com/ requires a commercial API key.
+            # When a key is configured (JTA_LEXUM_API_KEY), it is passed here
+            # for future bulk implementation. For now, RSS is used for all fetches.
             logger.info(
-                "Lexum API key present for %s; bulk fetch not yet implemented — using RSS",
+                "Lexum API key configured for %s; using RSS feed for recent decisions. "
+                "Historical bulk access via Lexum API is available when implemented.",
                 self._source_key,
             )
         return self._fetch_rss()

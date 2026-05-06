@@ -84,6 +84,10 @@ class Settings(BaseSettings):
     # Canadian case law (CanLII REST API v1)
     canlii_api_key: str | None = None
 
+    # Lexum SCC bulk API key (for historical SCC decision back-fill)
+    # Set JTA_LEXUM_API_KEY or LEXUM_API_KEY in environment
+    lexum_api_key: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_prefix="JTA_",

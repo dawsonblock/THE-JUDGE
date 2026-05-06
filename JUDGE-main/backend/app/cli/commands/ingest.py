@@ -46,32 +46,39 @@ def ingest_enqueue(ctx: click.Context, source_key: str) -> None:
                 as_json=as_json,
             )
             raise SystemExit(1)
-    # Wire to the worker job for synchronous in-process execution.
-    # In a production deployment, this would push to a task queue (Celery, ARQ, etc.).
-    # For now, we execute the job inline via the worker job function.
-    from app.workers.jobs.ingestion_run import run_ingestion_job
+    # Enqueue via the in-process ingestion queue and run immediately.
+    # In a production deployment, replace InProcessIngestionQueue with a
+    # Celery/ARQ task queue; the interface (enqueue/get_status) stays the same.
+    from app.workers.ingestion_queue import get_ingestion_queue
 
-    result = run_ingestion_job({"source_key": source_key})
-    ok = result.get("ok", False)
-    if not ok:
+    queue = get_ingestion_queue()
+    job_id = queue.enqueue(source_key)
+    job = queue.run_job(job_id)  # run synchronously in this process
+
+    from app.workers.ingestion_queue import JobState
+    if job is None or job.state == JobState.FAILED:
+        error_msg = (job.error if job else "Job not found after enqueue")
         emit_error(
-            result.get("message", "Ingestion job failed."),
+            error_msg or "Ingestion job failed.",
             command="ingest.enqueue",
-            error_code=result.get("error_code", "JOB_FAILED"),
-            next_action=result.get("next_action", ""),
+            error_code="JOB_FAILED",
+            next_action=f"Check logs. Use 'judgectl ingest job-status {job_id}' for details.",
             source_key=source_key,
+            job_id=job_id,
             as_json=as_json,
         )
         raise SystemExit(1)
+
     emit(
         {
             "source_key": source_key,
-            "run_id": result.get("run_id"),
-            "status": result.get("status"),
-            "records_fetched": result.get("records_fetched", 0),
-            "review_items": result.get("review_items", 0),
-            "created_records": result.get("created_records", 0),
-            "raw_snapshot_preserved": result.get("raw_snapshot_preserved", False),
+            "job_id": job_id,
+            "run_id": job.run_id,
+            "state": job.state.value,
+            "records_fetched": job.records_fetched,
+            "review_items": job.review_items,
+            "created_records": job.created_records,
+            "raw_snapshot_preserved": job.raw_snapshot_preserved,
         },
         ok=True,
         command="ingest.enqueue",
@@ -196,11 +203,34 @@ def ingest_run(ctx: click.Context, source_key: str, limit: int | None, sync: boo
         )
 
 
+@ingest.command("job-status")
+@click.argument("job_id")
+@click.pass_context
+def ingest_job_status(ctx: click.Context, job_id: str) -> None:
+    """Show status for an enqueued job by JOB_ID (UUID from ingest enqueue)."""
+    as_json: bool = ctx.obj.get("as_json", False)
+    from app.workers.ingestion_queue import get_ingestion_queue
+
+    queue = get_ingestion_queue()
+    job = queue.get_status(job_id)
+    if job is None:
+        emit_error(
+            f"Job '{job_id}' not found in queue history.",
+            command="ingest.job-status",
+            error_code="JOB_NOT_FOUND",
+            next_action="Jobs are held in-memory; they are lost on process restart.",
+            job_id=job_id,
+            as_json=as_json,
+        )
+        raise SystemExit(1)
+    emit(job.to_dict(), ok=True, command="ingest.job-status", as_json=as_json)
+
+
 @ingest.command("status")
 @click.argument("run_id", type=int)
 @click.pass_context
 def ingest_status(ctx: click.Context, run_id: int) -> None:
-    """Show status for ingestion run RUN_ID."""
+    """Show status for ingestion run RUN_ID (from the database)."""
     as_json: bool = ctx.obj.get("as_json", False)
 
     with get_db_session() as db:

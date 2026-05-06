@@ -190,7 +190,7 @@ class TestFederalCourtHtmlAdapterContract:
             public_record_authority="official_court_record",
         )
         html = (_FIXTURES / "federal_court_index.html").read_text()
-        raw = adapter._parse_index(html)
+        raw = adapter._parse_items(html)
         assert len(raw) == 3, f"Expected 3 items from fixture, got {len(raw)}"
 
     def test_parse_fixture_items_have_non_empty_headline(self) -> None:
@@ -203,7 +203,7 @@ class TestFederalCourtHtmlAdapterContract:
             public_record_authority="official_court_record",
         )
         html = (_FIXTURES / "federal_court_index.html").read_text()
-        raw = adapter._parse_index(html)
+        raw = adapter._parse_items(html)
         for item in raw:
             assert item.get("headline"), "headline must be non-empty"
             assert item.get("url"), "url must be non-empty"
@@ -219,7 +219,7 @@ class TestFederalCourtHtmlAdapterContract:
             public_record_authority="official_court_record",
         )
         html = (_FIXTURES / "federal_court_index.html").read_text()
-        raw = adapter._parse_index(html)
+        raw = adapter._parse_items(html)
         # At least one item should have a neutral citation from the h3
         citations = [item.get("neutral_citation") for item in raw if item.get("neutral_citation")]
         assert len(citations) > 0, "At least one item should have a neutral citation"
