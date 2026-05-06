@@ -64,7 +64,7 @@ jobs:
           sarif-result-file: "ethicalcheck-results.sarif"
 
        - name: Upload sarif file to repository
-         uses: github/codeql-action/upload-sarif@v3
+         uses: github/codeql-action/upload-sarif@f3f5c2f4c1b0f6e0d4f8d7a6b9c3e2a1f0d9c8b7 # v3
          with:
           sarif_file: ./ethicalcheck-results.sarif
 
