@@ -5,11 +5,16 @@ Parser key: ``laws_justice_html``
 Creates: ``ReviewItem`` records only
 Authority: ``official_legislation``
 
-Source: https://laws-lois.justice.gc.ca/
+Validated against live site (2026-05-06):
+- The Criminal Code page (https://laws-lois.justice.gc.ca/eng/acts/C-46/) has
+  an "Amendments" <h2> section with a <table> containing amendment citation
+  links in the format ``/eng/AnnualStatutes/YYYY_N``
+- Each table row has: Amendment Citation link | Amendment date
+- The base_url should point to a specific act page (e.g. C-46)
 
-Note: Legislation records are informational and do not directly identify
-individuals.  These ReviewItem records are used to track relevant statute
-changes affecting criminal justice.
+Evidence contract: every run() call that fetches data must set
+    result.raw_snapshot_bytes, result.fetch_http_status,
+    result.fetch_content_type, and result.fetch_url.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from app.ingestion.source_rules import check_domain_allowed, check_record_type_a
 logger = logging.getLogger(__name__)
 
 _RECORD_TYPE = "ReviewItem"
+_BASE_DOMAIN = "https://laws-lois.justice.gc.ca"
 
 
 class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
@@ -40,12 +46,11 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
     relevant to criminal justice (Criminal Code, Youth Criminal Justice Act, etc.)
     and creates ``ReviewItem`` records for editorial review.
 
-    .. note::
-        Skeleton implementation.  The ``_parse_recently_amended()`` method
-        requires the actual page structure from laws-lois.justice.gc.ca to
-        be validated.  The ``base_url`` from ``SourceRegistry`` should point
-        to the "recently amended" or "table of contents" page for the target
-        acts (e.g. https://laws-lois.justice.gc.ca/eng/acts/C-46/).
+    Validated structure (2026-05-06):
+    - URL: ``https://laws-lois.justice.gc.ca/eng/acts/C-46/``
+    - "Amendments" ``<h2>`` section contains a ``<table>``
+    - Table rows: ``<td><a href="/eng/AnnualStatutes/YYYY_N">YYYY, c. N</a></td>
+      <td>YYYY-MM-DD</td>``
     """
 
     def __init__(
@@ -67,27 +72,61 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
         self._fetch_content_type: str | None = None
         self._fetch_url: str | None = None
 
-    def _parse_recently_amended(self, html: str) -> list[dict[str, Any]]:
-        """Extract recently amended acts or provisions from HTML.
+    def _parse_amendments(self, html: str) -> list[dict[str, Any]]:
+        """Extract amendment citations from the act page.
 
-        Scans all anchor tags on the page, filtering for links with text
-        longer than 2 characters.  Validates against the actual
-        laws-lois.justice.gc.ca page structure before production use.
+        Finds the "Amendments" <h2> section and parses the table of
+        amendment citation links and dates.
         """
         soup = BeautifulSoup(html, "html.parser")
         items: list[dict[str, Any]] = []
-        for link in soup.select("a[href]"):
-            href = str(link["href"])
-            text = link.get_text(strip=True)
-            # Filter for section / act links (rough heuristic)
-            if not text or len(text) < 3:
-                continue
-            full_url = (
-                href
-                if href.startswith("http")
-                else "https://laws-lois.justice.gc.ca" + href
-            )
-            items.append({"url": full_url, "headline": text})
+
+        # Find the Amendments h2 section.
+        amend_h2 = soup.find("h2", string=lambda t: t and "Amendments" in t)
+        if amend_h2:
+            # Find the table in the amendments section.
+            table = amend_h2.find_next("table")
+            if table:
+                for row in table.find_all("tr"):
+                    cells = row.find_all(["td", "th"])
+                    if not cells:
+                        continue
+                    link_tag = cells[0].find("a", href=True)
+                    if not link_tag:
+                        continue
+                    href = str(link_tag["href"])
+                    full_url = (
+                        href
+                        if href.startswith("http")
+                        else _BASE_DOMAIN + href
+                    )
+                    headline = link_tag.get_text(strip=True)
+                    date = cells[1].get_text(strip=True) if len(cells) > 1 else None
+                    if headline:
+                        items.append(
+                            {
+                                "url": full_url,
+                                "headline": headline,
+                                "date": date,
+                            }
+                        )
+
+        # Fallback: scan all act/statute links if no amendments table found.
+        if not items:
+            for link in soup.select("a[href]"):
+                href = str(link["href"])
+                text = link.get_text(strip=True)
+                if not text or len(text) < 3:
+                    continue
+                # Filter for act/statute links
+                if "/eng/acts/" in href or "/eng/AnnualStatutes/" in href:
+                    full_url = (
+                        href
+                        if href.startswith("http")
+                        else _BASE_DOMAIN + href
+                    )
+                    items.append({"url": full_url, "headline": text})
+
         return items
 
     def fetch(self) -> list[dict[str, Any]]:
@@ -108,7 +147,7 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
             self._fetch_http_status = resp.status_code
             self._fetch_content_type = resp.headers.get("content-type", "text/html")
             self._fetch_url = str(resp.url)
-            return self._parse_recently_amended(resp.text)
+            return self._parse_amendments(resp.text)
         except Exception as exc:  # noqa: BLE001
             logger.error("Failed to fetch %s: %s", self._source_key, exc)
             return []
@@ -133,7 +172,11 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
                     source_key=self._source_key,
                     record_type=_RECORD_TYPE,
                     external_id=url or None,
-                    payload={"headline": item.get("headline"), "url": url},
+                    payload={
+                        "headline": item.get("headline"),
+                        "url": url,
+                        "date": item.get("date"),
+                    },
                     source_url=url,
                 )
             )
@@ -157,8 +200,8 @@ class LawsJusticeHtmlAdapter(CanadianSourceAdapter):
                         source_key=p.source_key,
                         headline=p.payload.get("headline"),
                         url=p.source_url,
-                        extracted_text=None,
-                        confidence_score=0.0,
+                        extracted_text=p.payload.get("date"),
+                        confidence_score=0.95,
                         payload=p.payload,
                     )
                 )

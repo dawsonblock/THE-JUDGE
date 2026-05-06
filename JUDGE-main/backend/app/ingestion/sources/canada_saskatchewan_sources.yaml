@@ -133,8 +133,8 @@ sources:
     public_record_authority: official_court_record
     license: "Crown copyright – public access"
     terms_url: "https://www.sasklawcourts.ca"
-    base_url: "https://www.sasklawcourts.ca"
-    allowed_domains: ["sasklawcourts.ca", "www.sasklawcourts.ca"]
+    base_url: "https://sasklawcourts.ca/saskatchewan-court-decisions/"
+    allowed_domains: ["sasklawcourts.ca", "www.sasklawcourts.ca", "canlii.org", "www.canlii.org"]
     fetch_method: web_scrape
     update_cadence: daily
     refresh_interval_minutes: 1440
@@ -147,6 +147,7 @@ sources:
     precision_level: city_centroid
     priority: 2
     source_class: machine_ingest
+    admin_notes: "Validated 2026-05-06: SK Courts publishes decisions on CanLII. This adapter fetches the decisions landing page and extracts CanLII database links. CanLII blocks automated scraping (403); records are reference links requiring manual review."
 
   - source_key: sk_courts_ca_decisions
     source_name: "Saskatchewan Court of Appeal – Decisions"
@@ -160,8 +161,8 @@ sources:
     public_record_authority: official_court_record
     license: "Crown copyright – public access"
     terms_url: "https://www.sasklawcourts.ca"
-    base_url: "https://www.sasklawcourts.ca/court-of-appeal"
-    allowed_domains: ["sasklawcourts.ca", "www.sasklawcourts.ca"]
+    base_url: "https://sasklawcourts.ca/saskatchewan-court-decisions/"
+    allowed_domains: ["sasklawcourts.ca", "www.sasklawcourts.ca", "canlii.org", "www.canlii.org"]
     fetch_method: web_scrape
     update_cadence: daily
     refresh_interval_minutes: 1440
@@ -174,6 +175,7 @@ sources:
     precision_level: city_centroid
     priority: 2
     source_class: machine_ingest
+    admin_notes: "Validated 2026-05-06: SK Courts publishes decisions on CanLII. Shares landing page with QB; parser extracts CanLII database links."
 
   # ── Statistics Canada ─────────────────────────────────────────────────────
 
@@ -275,8 +277,8 @@ sources:
     public_record_authority: official_court_record
     license: "Crown copyright – public access"
     terms_url: "https://www.fct-cf.gc.ca/en/pages/terms-and-conditions"
-    base_url: "https://decisions.fct-cf.gc.ca"
-    allowed_domains: ["fct-cf.gc.ca", "decisions.fct-cf.gc.ca"]
+    base_url: "https://decisions.fct-cf.gc.ca/fc-cf/en/0/ann.do?iframe=true"
+    allowed_domains: ["fct-cf.gc.ca", "decisions.fct-cf.gc.ca", "www.fct-cf.gc.ca"]
     fetch_method: web_scrape
     update_cadence: daily
     refresh_interval_minutes: 1440
@@ -289,6 +291,7 @@ sources:
     public_publish_default: false
     precision_level: city_centroid
     priority: 3
+    admin_notes: "Validated 2026-05-06: decisions page uses iframe; content at ?iframe=true. Decision links: /fc-cf/decisions/en/item/NNNNN/index.do. h3 format: CaseName-NeutralCitation-Date."
 
   - source_key: scc_decisions
     source_name: "Supreme Court of Canada – Decisions"
@@ -302,8 +305,8 @@ sources:
     public_record_authority: official_court_record
     license: "Crown copyright – public access"
     terms_url: "https://www.scc-csc.ca/home-accueil/index-eng.aspx"
-    base_url: "https://scc-csc.lexum.com"
-    allowed_domains: ["scc-csc.ca", "www.scc-csc.ca", "scc-csc.lexum.com"]
+    base_url: "https://decisions.scc-csc.ca/scc-csc/scc-csc/en/rss.do"
+    allowed_domains: ["scc-csc.ca", "www.scc-csc.ca", "decisions.scc-csc.ca", "scc-csc.lexum.com", "lexum.com"]
     fetch_method: api
     update_cadence: weekly
     refresh_interval_minutes: 10080
@@ -316,6 +319,7 @@ sources:
     precision_level: national
     priority: 3
     source_class: machine_ingest
+    admin_notes: "Validated 2026-05-06: RSS feed at decisions.scc-csc.ca returns 100 items. Fields: title (whitespace-heavy), link, description, date (not pubDate). Title format: CaseName - NeutralCitation - YYYY-MM-DD."
 
   # ── Saskatchewan Government ───────────────────────────────────────────────
 
@@ -358,8 +362,8 @@ sources:
     public_record_authority: official_legislation
     license: "Crown copyright – public access"
     terms_url: "https://www.legassembly.sk.ca"
-    base_url: "https://www.legassembly.sk.ca"
-    allowed_domains: ["legassembly.sk.ca", "www.legassembly.sk.ca"]
+    base_url: "https://www.legassembly.sk.ca/legislative-business/debates-hansard/"
+    allowed_domains: ["legassembly.sk.ca", "www.legassembly.sk.ca", "docs.legassembly.sk.ca"]
     fetch_method: web_scrape
     update_cadence: weekly
     refresh_interval_minutes: 10080
@@ -371,8 +375,8 @@ sources:
     public_publish_default: true
     precision_level: province
     priority: 4
-    source_class: needs_endpoint_configuration
-    admin_notes: "sk_legislature_html adapter not yet implemented; reclassified from machine_ingest. Reuses sk_courts_html parser in registry but requires dedicated Hansard parser with correct selectors."
+    source_class: machine_ingest
+    admin_notes: "Validated 2026-05-06: Hansard index page at /legislative-business/debates-hansard/ has a table with Legislature/Session/Timeframe/SubjectIndex/SpeakerIndex. Index links point to docs.legassembly.sk.ca."
 
   # ── Open Government Canada ────────────────────────────────────────────────
 
@@ -451,8 +455,8 @@ sources:
     license: "Open Government Licence – Canada"
     license_url: "https://laws-lois.justice.gc.ca/eng/licence.html"
     terms_url: "https://laws-lois.justice.gc.ca/eng/licence.html"
-    base_url: "https://laws-lois.justice.gc.ca"
-    allowed_domains: ["laws-lois.justice.gc.ca"]
+    base_url: "https://laws-lois.justice.gc.ca/eng/acts/C-46/"
+    allowed_domains: ["laws-lois.justice.gc.ca", "justice.gc.ca"]
     fetch_method: web_scrape
     update_cadence: monthly
     refresh_interval_minutes: 44640
@@ -465,6 +469,7 @@ sources:
     precision_level: national
     priority: 4
     source_class: machine_ingest
+    admin_notes: "Validated 2026-05-06: Criminal Code page has Amendments h2 with table of amendment citations. Table rows: citation link | amendment date. Format: /eng/AnnualStatutes/YYYY_N."
 
   # ── City of Saskatoon Open Data (general) ─────────────────────────────────
 

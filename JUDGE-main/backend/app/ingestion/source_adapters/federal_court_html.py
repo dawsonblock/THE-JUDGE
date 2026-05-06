@@ -1,16 +1,26 @@
-"""Adapter for the Federal Court of Canada decisions HTML site.
+"""Adapter for Federal Court of Canada HTML decision pages.
 
 Handles source key: ``federal_court_canada``
 Parser key: ``federal_court_html``
 Creates: ``ReviewItem`` records only
 Authority: ``official_court_record``
 
-Decision index: https://decisions.fct-cf.gc.ca/fc-cf/decisions/en/nav.do
+Validated against live site (2026-05-06):
+- The decisions page uses an iframe; the actual content is at
+  ``{base_url}?iframe=true``
+- Decision links are ``<a href="/fc-cf/decisions/en/item/NNNNN/index.do">``
+- Each ``<h3>`` contains: ``CaseName-NeutralCitation-Date``
+- English decisions use ``/en/item/``, French use ``/fr/item/``
+
+Evidence contract: every run() call that fetches data must set
+    result.raw_snapshot_bytes, result.fetch_http_status,
+    result.fetch_content_type, and result.fetch_url.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -28,21 +38,31 @@ logger = logging.getLogger(__name__)
 
 _RECORD_TYPE = "ReviewItem"
 
+# Base URL for the Federal Court decisions iframe content.
+_FC_IFRAME_PATH = "/fc-cf/en/0/ann.do?iframe=true"
+_FC_BASE = "https://decisions.fct-cf.gc.ca"
+
+# Regex to parse the h3 title: "CaseName-NeutralCitation-Date"
+# e.g. "Mokrycke v. Canada (Attorney General)-2026 FC 597-2026-05-05"
+_H3_PATTERN = re.compile(
+    r"^(?P<case_name>.+?)-(?P<citation>\d{4}\s+(?:FC|CF)\s+\d+)-(?P<date>\d{4}-\d{2}-\d{2})$"
+)
+
 
 class FederalCourtHtmlAdapter(CanadianSourceAdapter):
     """Scrape Federal Court of Canada decision index for ReviewItem candidates.
 
     The Federal Court publishes decisions through a bilingual web interface.
-    This adapter fetches the English decision index, extracts case links and
-    metadata, and produces ``ReviewItem`` records for human review.
+    The main page uses an iframe; this adapter fetches the iframe content
+    directly, extracts English decision links and metadata, and produces
+    ``ReviewItem`` records for human review.
 
     All records require manual review (``requires_manual_review: true``).
 
-    .. note::
-        Skeleton implementation.  CSS selectors must be validated against the
-        live Federal Court website before production use.  Check the site's
-        robots.txt and terms of service.  The ``base_url`` from
-        ``SourceRegistry`` should point to the English decision index.
+    Validated structure (2026-05-06):
+    - Iframe URL: ``https://decisions.fct-cf.gc.ca/fc-cf/en/0/ann.do?iframe=true``
+    - Decision links: ``<a href="/fc-cf/decisions/en/item/NNNNN/index.do">``
+    - Heading: ``<h3>CaseName-NeutralCitation-Date</h3>``
     """
 
     def __init__(
@@ -64,39 +84,58 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
         self._fetch_content_type: str | None = None
         self._fetch_url: str | None = None
 
-    def _parse_index(self, html: str) -> list[dict[str, Any]]:
-        """Extract decision entries from the Federal Court index HTML.
+    def _build_iframe_url(self) -> str:
+        """Return the iframe content URL for the Federal Court decisions."""
+        # Allow base_url override; default to the validated iframe endpoint.
+        if self._base_url and "iframe=true" in self._base_url:
+            return self._base_url
+        return _FC_BASE + _FC_IFRAME_PATH
 
-        Looks for table rows containing an anchor tag and at least one cell.
-        Each returned dict has ``url``, ``headline``, and optional ``date``.
+    def _parse_index(self, html: str) -> list[dict[str, Any]]:
+        """Extract English decision entries from the Federal Court iframe HTML.
+
+        Looks for ``<a href="/fc-cf/decisions/en/item/NNNNN/index.do">`` links
+        and pairs them with the sibling ``<h3>`` heading for metadata.
         """
         soup = BeautifulSoup(html, "html.parser")
         items: list[dict[str, Any]] = []
-        # Placeholder: look for table rows or list items with case references
-        for row in soup.select("table tr"):
-            cells = row.find_all("td")
-            if not cells:
+
+        for link in soup.find_all("a", href=True):
+            href = str(link["href"])
+            # Only English decisions (/en/item/)
+            if "/decisions/en/item/" not in href:
                 continue
-            link_tag = row.find("a", href=True)
-            if not link_tag:
-                continue
-            href = str(link_tag["href"])
             full_url = (
-                href
-                if href.startswith("http")
-                else "https://decisions.fct-cf.gc.ca" + href
+                href if href.startswith("http") else _FC_BASE + href
             )
+            headline = link.get_text(strip=True)
+            if not headline:
+                continue
+
+            # Try to find the sibling h3 for neutral citation and date.
+            neutral_citation: str | None = None
+            date: str | None = None
+            h3 = link.find_parent("h3") or link.find_next("h3")
+            if h3:
+                h3_text = h3.get_text(strip=True)
+                m = _H3_PATTERN.match(h3_text)
+                if m:
+                    neutral_citation = m.group("citation")
+                    date = m.group("date")
+
             items.append(
                 {
                     "url": full_url,
-                    "headline": link_tag.get_text(strip=True),
-                    "date": cells[-1].get_text(strip=True) if len(cells) > 1 else None,
+                    "headline": headline,
+                    "neutral_citation": neutral_citation,
+                    "date": date,
                 }
             )
         return items
 
     def fetch(self) -> list[dict[str, Any]]:
-        violation = check_domain_allowed(self._base_url, self._allowed_domains_json)
+        iframe_url = self._build_iframe_url()
+        violation = check_domain_allowed(iframe_url, self._allowed_domains_json)
         if violation:
             logger.warning(
                 "Domain check failed for %s: %s", self._source_key, violation.detail
@@ -106,7 +145,7 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
             with httpx.Client(
                 timeout=30, headers={"User-Agent": "JudgeTracker-Research/1.0"}
             ) as client:
-                resp = client.get(self._base_url)
+                resp = client.get(iframe_url)
                 resp.raise_for_status()
             # Preserve raw evidence bytes for snapshot contract.
             self._raw_bytes = resp.content
@@ -141,6 +180,7 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
                     payload={
                         "headline": item.get("headline"),
                         "url": url,
+                        "neutral_citation": item.get("neutral_citation"),
                         "date": item.get("date"),
                     },
                     source_url=url,
@@ -166,8 +206,8 @@ class FederalCourtHtmlAdapter(CanadianSourceAdapter):
                         source_key=p.source_key,
                         headline=p.payload.get("headline"),
                         url=p.source_url,
-                        extracted_text=None,
-                        confidence_score=0.0,
+                        extracted_text=p.payload.get("neutral_citation"),
+                        confidence_score=0.9,
                         payload=p.payload,
                     )
                 )

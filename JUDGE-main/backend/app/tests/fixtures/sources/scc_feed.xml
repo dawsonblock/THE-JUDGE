@@ -1,26 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
+<rss version="2.0" xmlns:decision="http://lexum.com/decision/">
   <channel>
-    <title>Supreme Court of Canada – Recent Decisions</title>
+    <title>Supreme Court Judgments</title>
     <link>https://decisions.scc-csc.ca/scc-csc/scc-csc/en/rss.do</link>
-    <description>Recent decisions from the Supreme Court of Canada</description>
+    <description>Recently published and updated (translated, amended or corrected) documents</description>
+    <language>en</language>
     <item>
-      <title>Reference re Greenhouse Gas Pollution Pricing Act, 2021 SCC 11</title>
-      <link>https://decisions.scc-csc.ca/scc-csc/scc-csc/en/item/18781/index.do</link>
-      <pubDate>Thu, 25 Mar 2021 00:00:00 GMT</pubDate>
+      <title>
+                    Quebec (Attorney General) v. Lalande
+                            - 2026 SCC 13
+                    - 2026-05-01
+      </title>
+      <link>https://decisions.scc-csc.ca/scc-csc/scc-csc/en/item/21476/index.do</link>
       <description>Constitutional reference regarding federal carbon pricing legislation.</description>
+      <date>2026-05-01</date>
     </item>
     <item>
-      <title>R. v. Sharma, 2022 SCC 39</title>
+      <title>
+                    R. v. Sharma
+                            - 2022 SCC 39
+                    - 2022-11-04
+      </title>
       <link>https://decisions.scc-csc.ca/scc-csc/scc-csc/en/item/19553/index.do</link>
-      <pubDate>Fri, 04 Nov 2022 00:00:00 GMT</pubDate>
       <description>Criminal law decision regarding conditional sentence orders.</description>
+      <date>2022-11-04</date>
     </item>
     <item>
-      <title>R. v. Beaver, 2022 SCC 54</title>
+      <title>
+                    R. v. Beaver
+                            - 2022 SCC 54
+                    - 2022-12-09
+      </title>
       <link>https://decisions.scc-csc.ca/scc-csc/scc-csc/en/item/19621/index.do</link>
-      <pubDate>Fri, 09 Dec 2022 00:00:00 GMT</pubDate>
       <description>Criminal law decision regarding search and seizure.</description>
+      <date>2022-12-09</date>
     </item>
   </channel>
 </rss>

@@ -26,6 +26,7 @@ from app.ingestion.source_adapters.saskatoon_csv import SaskatoonCsvAdapter
 from app.ingestion.source_adapters.saskatoon_police_csv import SaskatoonPoliceCsvAdapter
 from app.ingestion.source_adapters.scc_lexum_api import SCCLexumApiAdapter
 from app.ingestion.source_adapters.sk_courts_html import SKCourtsHtmlAdapter
+from app.ingestion.source_adapters.sk_legislature_html import SKLegislatureHtmlAdapter
 from app.ingestion.source_adapters.statscan_table import StatscanTableAdapter
 
 # Maps SourceRegistry.parser → adapter class
@@ -39,7 +40,7 @@ ADAPTER_REGISTRY: dict[str, type] = {
     "federal_court_html": FederalCourtHtmlAdapter,
     "scc_lexum_api": SCCLexumApiAdapter,
     "crawlee_gov_news": CrawleeGovNewsAdapter,
-    "sk_legislature_html": SKCourtsHtmlAdapter,  # reuse SK courts parser
+    "sk_legislature_html": SKLegislatureHtmlAdapter,
     "laws_justice_html": LawsJusticeHtmlAdapter,
     "ckan_api": CKANApiAdapter,
 }
@@ -56,5 +57,6 @@ __all__ = [
     "SaskatoonPoliceCsvAdapter",
     "SCCLexumApiAdapter",
     "SKCourtsHtmlAdapter",
+    "SKLegislatureHtmlAdapter",
     "StatscanTableAdapter",
 ]

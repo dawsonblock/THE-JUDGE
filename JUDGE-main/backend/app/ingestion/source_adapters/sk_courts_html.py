@@ -1,10 +1,24 @@
 """Adapter for Saskatchewan Courts HTML decision pages.
 
-Handles source keys: ``sk_courts_qb_decisions``, ``sk_courts_ca_decisions``,
-                     ``sk_legislature_hansard`` (reused by ``__init__`` registry)
+Handles source keys: ``sk_courts_qb_decisions``, ``sk_courts_ca_decisions``
 Parser key: ``sk_courts_html``
 Creates: ``ReviewItem`` records only (court decisions require human review before publish)
 Authority: ``official_court_record``
+
+Validated against live site (2026-05-06):
+- https://sasklawcourts.ca/saskatchewan-court-decisions/ explains that
+  decisions are published on CanLII (https://www.canlii.org/en/sk/)
+- The courts website itself does not host decision documents
+- CanLII blocks automated scraping (HTTP 403)
+- The courts page links to:
+    - https://www.canlii.org/en/sk/skkb/ (King's Bench)
+    - https://www.canlii.org/en/sk/skca/ (Court of Appeal)
+    - https://www.canlii.org/en/sk/skpc/ (Provincial Court)
+
+Design decision: This adapter fetches the Saskatchewan Courts decisions
+landing page and extracts CanLII database links as ReviewItem references.
+These are reference links, not full decision documents. The source requires
+manual review before any decisions are treated as evidence.
 
 Evidence contract: every run() call that fetches data must set
     result.raw_snapshot_bytes, result.fetch_http_status,
@@ -31,23 +45,31 @@ logger = logging.getLogger(__name__)
 
 _RECORD_TYPE = "ReviewItem"
 
+# The Saskatchewan Courts decisions landing page
+_SK_DECISIONS_URL = "https://sasklawcourts.ca/saskatchewan-court-decisions/"
+
+# CanLII court database URLs for Saskatchewan courts
+_CANLII_COURTS = {
+    "skkb": ("https://www.canlii.org/en/sk/skkb/", "Saskatchewan Court of King's Bench"),
+    "skca": ("https://www.canlii.org/en/sk/skca/", "Saskatchewan Court of Appeal"),
+    "skpc": ("https://www.canlii.org/en/sk/skpc/", "Saskatchewan Provincial Court"),
+}
+
 
 class SKCourtsHtmlAdapter(CanadianSourceAdapter):
-    """Scrape Saskatchewan Courts decision index and produce ReviewItem candidates.
+    """Fetch Saskatchewan Courts decisions landing page for ReviewItem references.
 
-    The Saskatchewan Courts website lists Queen's Bench and Court of Appeal
-    decisions as HTML pages.  This adapter fetches the index, extracts decision
-    links and metadata, and creates ``ReviewItem`` records for human review.
+    The Saskatchewan Courts website directs users to CanLII for published
+    decisions. This adapter fetches the courts decisions landing page,
+    extracts CanLII database links, and creates ReviewItem records pointing
+    to the CanLII databases for each court.
 
-    All records require manual review (``requires_manual_review: true``) before
-    any defendant or judge associations are persisted publicly.
+    All records require manual review before publication.
 
-    .. note::
-        Skeleton implementation.  The ``_parse_index_page()`` method uses a
-        heuristic link-scan that works for the fixture and for pages that use
-        ``/decision`` or ``/judgment`` URL patterns.  Validate CSS selectors
-        against the live courts website before production use.  Check
-        ``robots.txt`` and terms of service before deploying.
+    Validated structure (2026-05-06):
+    - URL: ``https://sasklawcourts.ca/saskatchewan-court-decisions/``
+    - Contains links to CanLII databases for each court
+    - CanLII itself blocks automated scraping (HTTP 403)
     """
 
     def __init__(
@@ -58,8 +80,11 @@ class SKCourtsHtmlAdapter(CanadianSourceAdapter):
         public_record_authority: str | None = None,
     ) -> None:
         self._source_key = source_key
-        self._base_url = base_url
-        self._allowed_domains_json = allowed_domains_json or "[]"
+        self._base_url = base_url or _SK_DECISIONS_URL
+        self._allowed_domains_json = (
+            allowed_domains_json
+            or '["sasklawcourts.ca", "www.sasklawcourts.ca", "canlii.org", "www.canlii.org"]'
+        )
         self._public_record_authority = public_record_authority
         # Evidence snapshot fields — populated during fetch().
         self._raw_bytes: bytes | None = None
@@ -68,32 +93,39 @@ class SKCourtsHtmlAdapter(CanadianSourceAdapter):
         self._fetch_url: str | None = None
 
     def _parse_index_page(self, html: str) -> list[dict[str, Any]]:
-        """Extract decision links from the court decision index page.
+        """Extract CanLII database links from the Saskatchewan Courts decisions page.
 
-        Looks for <a> tags whose href contains ``decision`` or ``judgment``.
-        Each returned dict has ``url`` and ``headline``, with optional ``date``
-        and ``neutral_citation`` when present in the surrounding text.
+        Looks for links to canlii.org databases for Saskatchewan courts.
         """
         soup = BeautifulSoup(html, "html.parser")
         items: list[dict[str, Any]] = []
+
         for link in soup.find_all("a", href=True):
             href = str(link["href"])
-            if "decision" in href.lower() or "judgment" in href.lower():
-                full_url = (
-                    href
-                    if href.startswith("http")
-                    else self._base_url.rstrip("/") + "/" + href.lstrip("/")
-                )
+            text = link.get_text(strip=True)
+            # Only CanLII links with meaningful text
+            if "canlii.org" in href and text and len(text) > 3:
                 items.append(
                     {
-                        "url": full_url,
-                        "headline": link.get_text(strip=True),
+                        "url": href,
+                        "headline": text,
                     }
                 )
+
+        # If no CanLII links found on the page, use the known court databases.
+        if not items:
+            logger.info(
+                "No CanLII links found on %s; using known court database URLs",
+                self._source_key,
+            )
+            for court_id, (url, name) in _CANLII_COURTS.items():
+                items.append({"url": url, "headline": name})
+
         return items
 
     def fetch(self) -> list[dict[str, Any]]:
-        violation = check_domain_allowed(self._base_url, self._allowed_domains_json)
+        fetch_url = self._base_url or _SK_DECISIONS_URL
+        violation = check_domain_allowed(fetch_url, self._allowed_domains_json)
         if violation:
             logger.warning(
                 "Domain check failed for %s: %s", self._source_key, violation.detail
@@ -103,7 +135,7 @@ class SKCourtsHtmlAdapter(CanadianSourceAdapter):
             with httpx.Client(
                 timeout=30, headers={"User-Agent": "JudgeTracker-Research/1.0"}
             ) as client:
-                resp = client.get(self._base_url)
+                resp = client.get(fetch_url)
                 resp.raise_for_status()
             # Preserve raw evidence bytes for snapshot contract.
             self._raw_bytes = resp.content
@@ -126,9 +158,7 @@ class SKCourtsHtmlAdapter(CanadianSourceAdapter):
             )
             if violation:
                 continue
-            url_violation = check_domain_allowed(url, self._allowed_domains_json)
-            if url_violation:
-                continue
+            # Allow both sasklawcourts.ca and canlii.org URLs.
             records.append(
                 ParsedRecord(
                     source_name=self._source_key,

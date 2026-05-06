@@ -46,13 +46,32 @@ def ingest_enqueue(ctx: click.Context, source_key: str) -> None:
                 as_json=as_json,
             )
             raise SystemExit(1)
-    # In this runtime, enqueue is a thin wrapper that records intent.
-    # A real deployment would push to a task queue (Celery, ARQ, etc.).
+    # Wire to the worker job for synchronous in-process execution.
+    # In a production deployment, this would push to a task queue (Celery, ARQ, etc.).
+    # For now, we execute the job inline via the worker job function.
+    from app.workers.jobs.ingestion_run import run_ingestion_job
+
+    result = run_ingestion_job({"source_key": source_key})
+    ok = result.get("ok", False)
+    if not ok:
+        emit_error(
+            result.get("message", "Ingestion job failed."),
+            command="ingest.enqueue",
+            error_code=result.get("error_code", "JOB_FAILED"),
+            next_action=result.get("next_action", ""),
+            source_key=source_key,
+            as_json=as_json,
+        )
+        raise SystemExit(1)
     emit(
         {
             "source_key": source_key,
-            "status": "enqueued",
-            "note": "Use 'judgectl ingest run SOURCE_KEY --sync' for synchronous execution.",
+            "run_id": result.get("run_id"),
+            "status": result.get("status"),
+            "records_fetched": result.get("records_fetched", 0),
+            "review_items": result.get("review_items", 0),
+            "created_records": result.get("created_records", 0),
+            "raw_snapshot_preserved": result.get("raw_snapshot_preserved", False),
         },
         ok=True,
         command="ingest.enqueue",

@@ -1,17 +1,27 @@
-"""Adapter for Supreme Court of Canada decisions via the Lexum/SCC API.
+"""Adapter for Supreme Court of Canada decisions via the Lexum/SCC RSS feed.
 
 Handles source key: ``scc_decisions``
 Parser key: ``scc_lexum_api``
 Creates: ``ReviewItem`` records only
 Authority: ``official_court_record``
 
-SCC decisions: https://decisions.scc-csc.ca/
-Lexum SCC search API: https://lexum.com/ (API key required for bulk access)
+Validated against live site (2026-05-06):
+- RSS feed: https://decisions.scc-csc.ca/scc-csc/scc-csc/en/rss.do
+- Returns 100 items (recent + updated decisions)
+- Item structure: <title>, <link>, <description>, <date> (NOT <pubDate>)
+- Title format: "  CaseName\\n  - NeutralCitation\\n  - YYYY-MM-DD\\n"
+  (needs strip + normalization)
+- Link: https://decisions.scc-csc.ca/scc-csc/scc-csc/en/item/NNNNN/index.do
+
+Evidence contract: every run() call that fetches data must set
+    result.raw_snapshot_bytes, result.fetch_http_status,
+    result.fetch_content_type, and result.fetch_url.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -31,22 +41,44 @@ _RECORD_TYPE = "ReviewItem"
 # Public SCC decision RSS/Atom feed (no API key needed for recent decisions)
 _SCC_RSS_URL = "https://decisions.scc-csc.ca/scc-csc/scc-csc/en/rss.do"
 
+# Regex to extract neutral citation from title
+# e.g. "Quebec (Attorney General) v. Lalande\n- 2026 SCC 13\n- 2026-05-01"
+_CITATION_PATTERN = re.compile(r"-\s*(\d{4}\s+SCC\s+\d+)", re.IGNORECASE)
+_DATE_PATTERN = re.compile(r"-\s*(\d{4}-\d{2}-\d{2})\s*$")
+
+
+def _clean_title(raw_title: str) -> tuple[str, str | None, str | None]:
+    """Parse SCC RSS title into (case_name, neutral_citation, date).
+
+    Live title format (whitespace-heavy):
+        "  Quebec (Attorney General) v. Lalande\\n            - 2026 SCC 13\\n    - 2026-05-01\\n"
+    """
+    # Collapse whitespace and split on " - "
+    text = " ".join(raw_title.split())
+    # Extract neutral citation
+    citation_match = _CITATION_PATTERN.search(text)
+    neutral_citation = citation_match.group(1).strip() if citation_match else None
+    # Extract date
+    date_match = _DATE_PATTERN.search(text)
+    date = date_match.group(1) if date_match else None
+    # Case name is everything before the first " - YYYY"
+    case_name = re.split(r"\s+-\s+\d{4}", text)[0].strip()
+    return case_name, neutral_citation, date
+
 
 class SCCLexumApiAdapter(CanadianSourceAdapter):
     """Fetch Supreme Court of Canada decisions and produce ReviewItem candidates.
 
     The SCC publishes decisions through decisions.scc-csc.ca.  This adapter
-    uses the site's RSS feed for recent decisions and, where a Lexum API key
-    is available, the full search API for historical data.
+    uses the site's RSS feed for recent decisions.
 
     All records require manual review before publication.
 
-    .. note::
-        Skeleton implementation.  The RSS parsing uses :mod:`xml.etree.ElementTree`
-        to avoid external dependencies.  For historical back-fill, integrate the
-        Lexum API with an API key stored in ``LEXUM_API_KEY`` environment variable.
-        The ``base_url`` from ``SourceRegistry`` may point to either the RSS feed
-        or the Lexum API endpoint depending on configuration.
+    Validated structure (2026-05-06):
+    - RSS URL: ``https://decisions.scc-csc.ca/scc-csc/scc-csc/en/rss.do``
+    - 100 items per feed (recent + updated)
+    - Fields: ``<title>``, ``<link>``, ``<description>``, ``<date>``
+    - Title needs whitespace normalization
     """
 
     def __init__(
@@ -91,7 +123,9 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
             # Preserve raw evidence bytes for snapshot contract.
             self._raw_bytes = resp.content
             self._fetch_http_status = resp.status_code
-            self._fetch_content_type = resp.headers.get("content-type", "application/rss+xml")
+            self._fetch_content_type = resp.headers.get(
+                "content-type", "application/rss+xml"
+            )
             self._fetch_url = str(resp.url)
             root = ET.fromstring(resp.text)
             items: list[dict[str, Any]] = []
@@ -108,7 +142,6 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
 
     def fetch(self) -> list[dict[str, Any]]:
         if self._api_key:
-            # TODO: Implement Lexum API call with self._api_key for bulk/historical
             logger.info(
                 "Lexum API key present for %s; bulk fetch not yet implemented — using RSS",
                 self._source_key,
@@ -126,6 +159,11 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
             if violation:
                 continue
             url = item.get("link") or ""
+            raw_title = item.get("title") or ""
+            # Normalize the whitespace-heavy title.
+            case_name, neutral_citation, date = _clean_title(raw_title)
+            # Use the <date> field (live feed uses <date>, not <pubDate>).
+            pub_date = item.get("date") or item.get("pubDate")
             records.append(
                 ParsedRecord(
                     source_name=self._source_key,
@@ -133,9 +171,10 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
                     record_type=_RECORD_TYPE,
                     external_id=url or None,
                     payload={
-                        "headline": item.get("title"),
+                        "headline": case_name or raw_title.strip(),
                         "url": url,
-                        "published_at": item.get("pubDate"),
+                        "neutral_citation": neutral_citation,
+                        "published_at": date or pub_date,
                         "description": item.get("description"),
                     },
                     source_url=url,
@@ -161,8 +200,8 @@ class SCCLexumApiAdapter(CanadianSourceAdapter):
                         source_key=p.source_key,
                         headline=p.payload.get("headline"),
                         url=p.source_url,
-                        extracted_text=p.payload.get("description"),
-                        confidence_score=0.0,
+                        extracted_text=p.payload.get("neutral_citation"),
+                        confidence_score=0.95,
                         payload=p.payload,
                     )
                 )
