@@ -13,7 +13,6 @@ import argparse
 import sys
 from pathlib import Path
 
-
 BANNED_PHRASES = (
     "production-ready",
     "fully autonomous",
@@ -78,7 +77,9 @@ def check(root: Path) -> int:
             line_lower = line.lower()
             for phrase in lowered:
                 if phrase in line_lower:
-                    violations.append(f"{path}:{line_no}: unsupported claim phrase {phrase!r}")
+                    violations.append(
+                        f"{path}:{line_no}: unsupported claim phrase {phrase!r}"
+                    )
 
     if violations:
         print("ERROR: unsupported platform claim phrases detected:")

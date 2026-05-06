@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import nox
 
-
 nox.options.sessions = ["backend", "frontend", "truth"]
 
 
@@ -28,7 +27,9 @@ def frontend(session: nox.Session) -> None:
 @nox.session(python=False)
 def truth(session: nox.Session) -> None:
     """Run truth-first repository guards."""
-    session.run("python3", "scripts/check_truth_claims.py", "--root", ".", external=True)
+    session.run(
+        "python3", "scripts/check_truth_claims.py", "--root", ".", external=True
+    )
     session.run("python3", "scripts/validate_workflows.py", external=True)
     session.run("python3", "scripts/check_source_keys.py", external=True)
     session.run("python3", "scripts/check_statuses.py", external=True)
