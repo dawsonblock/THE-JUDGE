@@ -24,7 +24,7 @@
 #      OCTOPUS_SERVICE_ACCOUNT: update to your service account Id
 #      OCTOPUS_SPACE: update to the name of the space your project is configured in
 #      OCTOPUS_PROJECT: update to the name of your Octopus project
-#      OCTOPUS_ENVIRONMENT: update to the name of the environment to recieve the first deployment
+#      OCTOPUS_ENVIRONMENT: update to the name of the environment to receive the first deployment
 
 
 name: 'Build and Deploy to Octopus Deploy'
