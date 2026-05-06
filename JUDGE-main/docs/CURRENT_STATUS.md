@@ -1,7 +1,7 @@
 # Judge Atlas - Current Status & Limitations
 
 **Date:** 2026-05-03 (updated post-Phase-10 Canada-first pipeline hardening)  
-**Release Status:** **ALPHA - Not Production Ready**
+**Release Status:** **ALPHA - Not Ready for Production Use**
 
 ## What This Is
 
@@ -52,7 +52,7 @@ Judge Atlas is a map-first legal & public-record transparency prototype. It show
 - Model and bulk normalizer exist
 - No turnkey "pull all court decisions" pipeline
 - Requires manual source registry enablement, retry handling, admin review workflow
-- **Not production-ready for CourtListener live sync**
+- **Not ready for CourtListener live sync in production use**
 
 ### 5. Admin Auth Is Shared-Token Alpha
 - Single shared token for all admin operations
@@ -219,7 +219,7 @@ Recent migrations (Phase 4-6 repair):
 
 ## Do Not Yet Claim
 
-- [ ] "Production-ready" — Alpha only
+- [ ] "Ready for production use" — Alpha only
 - [ ] "AI-powered" — Rule-based extraction only
 - [ ] "Uses memory" — Contract defined, not implemented
 - [ ] "Complete Canadian law coverage" — Stubs only
@@ -263,4 +263,4 @@ Recent migrations (Phase 4-6 repair):
 ---
 
 **Maintainer Note:**  
-This app is the best version of Judge Atlas foundation so far as an alpha. The schema is correct, the safety spine is strong, and the next moves are clear. Do not call it production-ready yet. Do not expose admin endpoints publicly with dev tokens. Do complete the source registry UI, evidence vault, and memory layer before expanding to multi-user or public deployment.
+This app is the best version of Judge Atlas foundation so far as an alpha. The schema is correct, the safety spine is strong, and the next moves are clear. Do not call it ready for production use yet. Do not expose admin endpoints publicly with dev tokens. Do complete the source registry UI, evidence vault, and memory layer before expanding to multi-user or public deployment.

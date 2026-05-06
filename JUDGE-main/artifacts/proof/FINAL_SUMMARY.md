@@ -231,7 +231,7 @@ The truth-hardening pass successfully:
 
 **Status**: ✅ **ACCEPTABLE for research-alpha use**
 
-**Not production-ready** without completing: auth, Redis, PostgreSQL/PostGIS hardening, audit logging.
+**Not ready for production use** without completing: auth, Redis, PostgreSQL/PostGIS hardening, audit logging.
 
 ---
 

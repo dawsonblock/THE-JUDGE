@@ -327,7 +327,7 @@ The truth-hardening pass successfully:
 - Created roadmap documents for future hardening
 - Maintained all existing privacy and review gates
 
-**Status**: ✅ ACCEPTABLE for research-alpha use. Not production-ready without completing auth, Redis, PostgreSQL/PostGIS hardening.
+**Status**: ✅ ACCEPTABLE for research-alpha use. Not ready for production use without completing auth, Redis, PostgreSQL/PostGIS hardening.
 
 ---
 

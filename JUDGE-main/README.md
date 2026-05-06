@@ -78,7 +78,7 @@ GeoJSON endpoints for researchers and journalists. MIT licensed.
 | **Map v2** | MapLibre GL JS 4.x | OpenFreeMap tiles — no API key required |
 | **Map legacy** | Leaflet 1.x | Original `/map` route |
 | **CLI** | Click 8.1, `judgectl` | Local ingestion management; see [CLI Reference](#cli-judgectl) |
-| **Auth** | Token-based (prototype) | See [Known Gaps](#known-gaps) — not production-ready |
+| **Auth** | Token-based (prototype) | See [Known Gaps](#known-gaps) — not ready for production use |
 | **Testing** | pytest, 21 tests | `./scripts/verify_backend.sh` |
 
 ---

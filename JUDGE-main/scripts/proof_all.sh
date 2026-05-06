@@ -83,7 +83,7 @@ EOF
 echo "" | tee -a "$LOG"
 echo "=== FINAL SUMMARY ===" | tee -a "$LOG"
 echo "PASS: $PASS | FAIL: $FAIL | SKIP: $SKIP" | tee -a "$LOG"
-echo "Release status: ALPHA (not production-ready)" | tee -a "$LOG"
+echo "Release status: ALPHA (not ready for production use)" | tee -a "$LOG"
 echo "Manifest: $MANIFEST" | tee -a "$LOG"
 echo "Log: $LOG" | tee -a "$LOG"
 

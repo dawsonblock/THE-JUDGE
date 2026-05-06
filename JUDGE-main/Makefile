@@ -1,4 +1,4 @@
-.PHONY: backend-install backend-test frontend-install frontend-check verify docker-smoke proof backend-proof frontend-build
+.PHONY: backend-install backend-test frontend-install frontend-check verify docker-smoke proof backend-proof frontend-build bootstrap-backend bootstrap-frontend bootstrap truth-check full-proof nox
 
 backend-install:
 	cd backend && python -m pip install -e ".[test]"
@@ -18,10 +18,31 @@ frontend-check:
 frontend-build:
 	cd frontend && npm run build
 
+bootstrap-backend:
+	bash scripts/bootstrap_backend.sh
+
+bootstrap-frontend:
+	bash scripts/bootstrap_frontend.sh
+
+bootstrap:
+	bash scripts/bootstrap_all.sh
+
+truth-check:
+	python3 scripts/check_truth_claims.py --root .
+	python3 scripts/validate_workflows.py
+	python3 scripts/check_source_keys.py
+	python3 scripts/check_statuses.py
+
+nox:
+	nox
+
+full-proof:
+	bash scripts/proof_full_stack.sh
+
 backend-proof:
 	cd backend && python scripts/proof_backend_import.py
 
-verify: backend-install backend-test frontend-install frontend-check
+verify: truth-check backend-install backend-test frontend-install frontend-check
 
 docker-smoke:
 	docker compose up -d --build
