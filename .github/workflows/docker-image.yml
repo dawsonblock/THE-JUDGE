@@ -14,5 +14,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - name: Build the Docker image
-        run: docker build . --file Dockerfile --tag my-image-name:$(date +%s)
+      - name: Build the backend Docker image
+        run: docker build JUDGE-main/backend --file JUDGE-main/backend/Dockerfile.backend --tag judge-backend:$(date +%s)
+      - name: Build the frontend Docker image
+        run: docker build JUDGE-main/frontend --file JUDGE-main/frontend/Dockerfile --tag judge-frontend:$(date +%s)
