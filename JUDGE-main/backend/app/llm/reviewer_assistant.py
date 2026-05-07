@@ -117,15 +117,21 @@ class ReviewerAssistant:
 
     def flag_missing_evidence(
         self,
-        claim: str,
         evidence_texts: list[str],
         evidence_urls: list[str],
+        claim: str | None = None,
     ) -> LLMResponse:
-        """Identify what evidence would be needed to support a claim."""
+        """Identify what evidence would be needed to support a claim or the overall record."""
+        prompt = (
+            f"What evidence is missing or needed to verify this claim: '{claim}'? "
+            "Do NOT make assumptions. Only assess gaps relative to the provided evidence."
+            if claim
+            else "What key evidence is missing or would be needed to verify the facts in this record? "
+            "Do NOT make assumptions. Only assess gaps relative to the provided evidence."
+        )
         return self._run(
             LLMTaskType.FLAG_MISSING_EVIDENCE,
-            f"What evidence is missing or needed to verify this claim: '{claim}'? "
-            "Do NOT make assumptions. Only assess gaps relative to the provided evidence.",
+            prompt,
             evidence_texts,
             evidence_urls,
         )
@@ -154,6 +160,28 @@ class ReviewerAssistant:
         return self._run(
             LLMTaskType.ANSWER_EVIDENCE_QUESTION,
             question,
+            evidence_texts,
+            evidence_urls,
+        )
+
+    def produce_reviewer_notes(
+        self,
+        evidence_texts: list[str],
+        evidence_urls: list[str],
+    ) -> LLMResponse:
+        """Produce structured notes for a human reviewer based on the evidence.
+
+        Notes may include: key facts, gaps, flags, and recommended follow-up actions.
+        The LLM must only reference what is explicitly in the evidence texts.
+        """
+        return self._run(
+            LLMTaskType.SUMMARIZE_EVIDENCE,
+            "Produce structured reviewer notes from the evidence: "
+            "(1) Key established facts with citations. "
+            "(2) Factual gaps or missing evidence. "
+            "(3) Flags for human attention. "
+            "(4) Recommended follow-up actions. "
+            "Do NOT draw legal conclusions or assign fault.",
             evidence_texts,
             evidence_urls,
         )
@@ -223,12 +251,22 @@ class ReviewerAssistant:
         """
         _PROHIBITED_PHRASES = [
             "is guilty",
+            "is not guilty",
+            "found guilty",
+            "convicted of",
             "is a criminal",
             "committed the crime",
             "should be jailed",
+            "should be convicted",
             "is dangerous",
+            "poses a danger",
+            "is a threat",
+            "is likely to reoffend",
+            "is criminally liable",
             "i conclude that",
             "legal conclusion",
+            "the court must",
+            "the court should",
         ]
         if response.answer is None:
             return response

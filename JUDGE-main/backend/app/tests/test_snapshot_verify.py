@@ -20,7 +20,12 @@ from app.models.entities import SourceRegistry, SourceSnapshot
 
 client = TestClient(app)
 
-ADMIN_HEADERS = {"X-JTA-Admin-Token": "test-token"}
+def _jwt_admin_headers() -> dict[str, str]:
+    from app.auth.jwt_handler import create_access_token
+    token = create_access_token(email="admin@example.com", role="admin")
+    return {"Authorization": f"Bearer {token}"}
+
+ADMIN_HEADERS = _jwt_admin_headers()
 
 
 def _make_source(db, key: str) -> SourceRegistry:

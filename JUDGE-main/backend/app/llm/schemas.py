@@ -147,6 +147,9 @@ class LLMResponse:
     """Raw model output, preserved for audit purposes."""
 
     def __post_init__(self) -> None:
+        # Enforce: citations must have non-empty source_url to count
+        valid_citations = [c for c in self.citations if c.source_url]
+        self.citations = valid_citations
         # Enforce: no citations → answer must be None
         if not self.citations:
             self.answer = None

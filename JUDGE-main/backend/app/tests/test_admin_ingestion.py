@@ -20,8 +20,10 @@ client = TestClient(app)
 
 
 def get_admin_headers():
-    """Get admin auth headers for testing."""
-    return {"X-JTA-Admin-Token": "test-token"}
+    """Get admin auth headers for testing (JWT Bearer)."""
+    from app.auth.jwt_handler import create_access_token
+    token = create_access_token(email="admin@example.com", role="admin")
+    return {"Authorization": f"Bearer {token}"}
 
 
 class TestAdminIngestionEndpoints:

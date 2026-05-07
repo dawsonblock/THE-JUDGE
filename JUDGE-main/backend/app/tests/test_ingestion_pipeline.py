@@ -49,7 +49,9 @@ def _make_run(
 
 
 def _admin_headers() -> dict[str, str]:
-    return {"X-JTA-Admin-Token": "test-token"}
+    from app.auth.jwt_handler import create_access_token
+    token = create_access_token(email="admin@example.com", role="admin")
+    return {"Authorization": f"Bearer {token}"}
 
 
 # ---------------------------------------------------------------------------
