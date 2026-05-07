@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { buildAdminAuthHeaders } from "../../../_auth";
 
 const backendBase =
   process.env.BACKEND_INTERNAL_URL ||
@@ -9,16 +10,8 @@ export async function POST(
   req: NextRequest,
   { params }: { params: { sourceKey: string } },
 ) {
-  const authHeader = req.headers.get("authorization");
-  const token = process.env.JTA_ADMIN_TOKEN;
-  const hasBearer = Boolean(authHeader?.startsWith("Bearer "));
-  const hasLegacyToken = Boolean(token);
-  const headers: HeadersInit = authHeader?.startsWith("Bearer ")
-    ? { authorization: authHeader }
-    : token
-      ? { "x-jta-admin-token": token }
-      : {};
-  if (!hasBearer && !hasLegacyToken) {
+  const { headers, configured } = buildAdminAuthHeaders(req);
+  if (!configured) {
     return NextResponse.json(
       { error: "Admin auth not configured (Bearer JWT or server admin token required)" },
       { status: 503 },
