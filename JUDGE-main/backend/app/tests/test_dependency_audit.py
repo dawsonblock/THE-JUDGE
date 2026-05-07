@@ -43,6 +43,7 @@ RUNTIME_PACKAGES = [
     ("email-validator", "email_validator"),
     ("html2text", "html2text"),
     ("click", "click"),
+    ("crawlee", "crawlee"),
 ]
 
 
