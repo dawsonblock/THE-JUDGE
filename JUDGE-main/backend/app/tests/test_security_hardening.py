@@ -26,8 +26,7 @@ def _prod_settings(**overrides):
         app_env="production",
         jwt_secret_key="CHANGE-ME-BEFORE-PRODUCTION",
         jwt_auth_enabled=True,
-        admin_token="secure-token-abc123",
-        admin_review_token="review-token-abc123",
+        enable_legacy_admin_token=False,
         rate_limit_backend="redis",
         redis_url="redis://localhost:6379/0",
         evidence_store_required=False,
@@ -88,11 +87,21 @@ def test_non_production_skips_all_checks():
     settings = _prod_settings(
         app_env="development",
         jwt_secret_key="CHANGE-ME-BEFORE-PRODUCTION",
-        admin_token="",
-        admin_review_token="",
+        enable_legacy_admin_token=True,
     )
     # Should return normally — no SystemExit
     _validate_production_safety(settings)
+
+
+def test_legacy_shared_token_auth_rejected_in_production():
+    """Production startup must fail if legacy shared-token auth is enabled."""
+    settings = _prod_settings(
+        jwt_secret_key="strong-production-secret-value",
+        enable_legacy_admin_token=True,
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        _validate_production_safety(settings)
+    assert exc_info.value.code == 1
 
 
 # ---------------------------------------------------------------------------

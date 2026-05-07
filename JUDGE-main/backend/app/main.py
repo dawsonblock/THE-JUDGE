@@ -66,23 +66,26 @@ def _validate_production_safety(settings) -> None:
         )
         sys.exit(1)
 
-    # Check for missing admin tokens
-    if not settings.admin_token:
-        print("ERROR: JTA_ADMIN_TOKEN required in production")
+    # Legacy shared-token admin auth must stay off in production.
+    # Fail fast both when the feature flag is enabled and when legacy shared-token
+    # secrets are configured at all, because some auth paths may still consult the
+    # shared tokens directly.
+    legacy_admin_token_configured = bool(getattr(settings, "admin_token", None))
+    legacy_review_token_configured = bool(
+        getattr(settings, "admin_review_token", None)
+    )
+    if (
+        settings.enable_legacy_admin_token
+        or legacy_admin_token_configured
+        or legacy_review_token_configured
+    ):
+        print(
+            "ERROR: Legacy shared-token admin authentication is not allowed in "
+            "production. Ensure JTA_ENABLE_LEGACY_ADMIN_TOKEN=false and unset "
+            "JTA_ADMIN_TOKEN / JTA_ADMIN_REVIEW_TOKEN. Use JWT Bearer "
+            "authentication for admin operations."
+        )
         sys.exit(1)
-    if not settings.admin_review_token:
-        print("ERROR: JTA_ADMIN_REVIEW_TOKEN required in production")
-        sys.exit(1)
-
-    # Reject dev tokens
-    dev_token_markers = ["dev", "change-in-production", "localhost", "test"]
-    for token in [settings.admin_token, settings.admin_review_token]:
-        if any(marker in token.lower() for marker in dev_token_markers):
-            print(
-                "ERROR: Development token detected in production. "
-                "Use secure, random tokens for production."
-            )
-            sys.exit(1)
 
     # Reject in-memory rate limiting in production (not safe across multiple workers/replicas)
     # unless the operator explicitly opts in with JTA_ALLOW_IN_MEMORY_RATE_LIMIT_PRODUCTION=true.
