@@ -67,10 +67,23 @@ def _validate_production_safety(settings) -> None:
         sys.exit(1)
 
     # Legacy shared-token admin auth must stay off in production.
-    if settings.enable_legacy_admin_token:
+    # Fail fast both when the feature flag is enabled and when legacy shared-token
+    # secrets are configured at all, because some auth paths may still consult the
+    # shared tokens directly.
+    legacy_admin_token_configured = bool(getattr(settings, "admin_token", None))
+    legacy_review_token_configured = bool(
+        getattr(settings, "admin_review_token", None)
+    )
+    if (
+        settings.enable_legacy_admin_token
+        or legacy_admin_token_configured
+        or legacy_review_token_configured
+    ):
         print(
-            "ERROR: JTA_ENABLE_LEGACY_ADMIN_TOKEN must be false in production. "
-            "Use JWT Bearer authentication for admin operations."
+            "ERROR: Legacy shared-token admin authentication is not allowed in "
+            "production. Ensure JTA_ENABLE_LEGACY_ADMIN_TOKEN=false and unset "
+            "JTA_ADMIN_TOKEN / JTA_ADMIN_REVIEW_TOKEN. Use JWT Bearer "
+            "authentication for admin operations."
         )
         sys.exit(1)
 
