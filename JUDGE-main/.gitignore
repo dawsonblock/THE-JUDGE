@@ -22,3 +22,4 @@ coverage/
 *.egg-info/
 /backend/judgetracker_atlas_backend.egg-info/
 artifacts/proof/*.log
+artifacts/proof/temp/

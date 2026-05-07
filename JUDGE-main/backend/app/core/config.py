@@ -78,6 +78,11 @@ class Settings(BaseSettings):
     # Secret required for first-admin bootstrap in non-development environments
     first_admin_secret: str | None = None  # JTA_FIRST_ADMIN_SECRET
 
+    # Legacy shared-token admin compatibility.
+    # DEPRECATED — disabled by default.  Set to True only for local development.
+    # Never enable in production.  Startup emits a warning when True.
+    enable_legacy_admin_token: bool = False
+
     # Background scheduler (APScheduler); disabled by default for safe deploys
     enable_scheduler: bool = False
 
