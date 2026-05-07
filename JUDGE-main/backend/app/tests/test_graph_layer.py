@@ -26,6 +26,12 @@ from app.services.relationship_evidence import RelationshipEvidenceService
 client = TestClient(app)
 
 
+def _jwt_admin_headers() -> dict[str, str]:
+    from app.auth.jwt_handler import create_access_token
+    token = create_access_token(email="admin@example.com", role="admin")
+    return {"Authorization": f"Bearer {token}"}
+
+
 def _unique_id() -> str:
     """Generate a unique ID for tests."""
     return str(uuid.uuid4())[:8]
@@ -563,7 +569,7 @@ class TestGraphAPI:
 
             response = client.get(
                 f"/api/graph/entity/judge/{judge_entity.id}/edges",
-                headers={"X-JTA-Admin-Token": "test-token"}
+                headers=_jwt_admin_headers()
             )
             assert response.status_code == 200
 
@@ -589,7 +595,7 @@ class TestGraphAPI:
 
             response = client.get(
                 f"/api/graph/case/{case.id}/timeline",
-                headers={"X-JTA-Admin-Token": "test-token"}
+                headers=_jwt_admin_headers()
             )
             assert response.status_code == 200
 
@@ -617,7 +623,7 @@ class TestGraphAPI:
             response = client.get(
                 f"/api/graph/path?from_type=judge&from_id={judge_entity.id}"
                 f"&to_type=case&to_id={case_entity.id}",
-                headers={"X-JTA-Admin-Token": "test-token"}
+                headers=_jwt_admin_headers()
             )
             assert response.status_code == 200
 

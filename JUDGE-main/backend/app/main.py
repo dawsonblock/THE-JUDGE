@@ -209,6 +209,20 @@ def create_app() -> FastAPI:
             print(f"ERROR: Evidence store validation failed: {e}")
             sys.exit(1)
 
+        # Warn loudly if the deprecated legacy shared-token admin path is enabled.
+        # This path is disabled by default (JTA_ENABLE_LEGACY_ADMIN_TOKEN=false).
+        # It should NEVER be enabled in production.
+        if settings.enable_legacy_admin_token:
+            import warnings
+            msg = (
+                "[STARTUP WARNING] JTA_ENABLE_LEGACY_ADMIN_TOKEN is enabled. "
+                "Shared-token admin authentication is deprecated and insecure. "
+                "Disable it (JTA_ENABLE_LEGACY_ADMIN_TOKEN=false) and use JWT authentication. "
+                "NEVER enable this in production."
+            )
+            print(msg, file=sys.stderr)
+            warnings.warn(msg, DeprecationWarning, stacklevel=1)
+
         initialize_postgis(engine)
         # Source registry is seeded independently of sample data (prod-safe)
         if settings.seed_source_registry:

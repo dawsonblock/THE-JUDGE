@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.auth.admin import require_admin_token
+from app.auth.admin import require_admin_token, require_system_admin
 from app.auth.actor import AdminActor
 from app.db.session import SessionLocal, get_db
 from app.memory.invalidation import invalidate_claim
@@ -58,7 +58,7 @@ def get_status(
 def trigger_rebuild(
     body: RebuildRequest,
     background_tasks: BackgroundTasks,
-    _: AdminActor = Depends(require_admin_token),
+    _: AdminActor = Depends(require_system_admin),
     db: Session = Depends(get_db),
 ) -> dict:
     """Enqueue an async memory rebuild run.
@@ -148,7 +148,7 @@ class InvalidateClaimRequest(BaseModel):
 def invalidate_claim_endpoint(
     claim_id: int,
     body: InvalidateClaimRequest,
-    _: AdminActor = Depends(require_admin_token),
+    _: AdminActor = Depends(require_system_admin),
     db: Session = Depends(get_db),
 ) -> dict:
     """Manually invalidate a specific MemoryClaim."""
