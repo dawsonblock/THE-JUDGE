@@ -190,11 +190,11 @@ cat > "${MANIFEST}" <<EOF
     "docker_smoke": "${DOCKER_LOG}"
   },
   "results": {
-    "backend_tests": "$(grep -c 'passed' '${BACKEND_LOG}' 2>/dev/null || echo 'unknown') tests passed",
-    "frontend_typecheck": "$([ '${SKIP_FRONTEND:-0}' = '1' ] && echo 'skipped' || echo 'passed')",
-    "frontend_build": "$([ '${SKIP_FRONTEND:-0}' = '1' ] && echo 'skipped' || echo 'passed')",
+    "backend_tests": "$(grep -c 'passed' "${BACKEND_LOG}" 2>/dev/null || echo 'unknown') tests passed",
+    "frontend_typecheck": "$([ "${SKIP_FRONTEND:-0}" = '1' ] && echo 'skipped' || echo 'passed')",
+    "frontend_build": "$([ "${SKIP_FRONTEND:-0}" = '1' ] && echo 'skipped' || echo 'passed')",
     "migration_check": "passed",
-    "docker_smoke": "$([ '${SKIP_DOCKER:-0}' = '1' ] && echo 'skipped' || echo 'passed')"
+    "docker_smoke": "$([ "${SKIP_DOCKER:-0}" = '1' ] && echo 'skipped' || echo 'passed')"
   }
 }
 EOF
