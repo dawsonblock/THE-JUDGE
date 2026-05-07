@@ -1,4 +1,4 @@
-.PHONY: backend-install backend-test frontend-install frontend-check verify docker-smoke proof backend-proof frontend-build bootstrap-backend bootstrap-frontend bootstrap truth-check full-proof nox
+.PHONY: backend-install backend-test frontend-install frontend-check frontend-typecheck verify docker-smoke proof backend-proof frontend-build bootstrap-backend bootstrap-frontend bootstrap truth-check full-proof clean-clone-proof nox test check-generated
 
 backend-install:
 	cd backend && python -m pip install -e ".[test]"
@@ -18,6 +18,9 @@ frontend-check:
 frontend-build:
 	cd frontend && npm run build
 
+frontend-typecheck:
+	cd frontend && npm run typecheck
+
 bootstrap-backend:
 	bash scripts/bootstrap_backend.sh
 
@@ -33,16 +36,26 @@ truth-check:
 	python3 scripts/check_source_keys.py
 	python3 scripts/check_statuses.py
 
+check-generated:
+	python3 scripts/check_no_generated_files.py --root .
+
 nox:
 	nox
 
 full-proof:
 	bash scripts/proof_full_stack.sh
 
+clean-clone-proof:
+	bash scripts/proof_clean_clone.sh
+
 backend-proof:
 	cd backend && python scripts/proof_backend_import.py
 
-verify: truth-check backend-install backend-test frontend-install frontend-check
+# test is an alias for backend-test
+test: backend-test
+
+# verify runs the full quality gate (no Docker)
+verify: check-generated truth-check backend-install backend-test frontend-install frontend-check
 
 docker-smoke:
 	docker compose up -d --build
@@ -56,7 +69,6 @@ proof:
 	echo "=== Backend tests $(TIMESTAMP) ===" | tee artifacts/proof/backend-$${TIMESTAMP}.log; \
 	cd backend && python -m compileall -q app 2>&1 | tee -a ../artifacts/proof/backend-$${TIMESTAMP}.log; \
 	python scripts/proof_backend_import.py 2>&1 | tee -a ../artifacts/proof/backend-$${TIMESTAMP}.log; \
-	python scripts/proof_ingest_review_map.py 2>&1 | tee -a ../artifacts/proof/backend-$${TIMESTAMP}.log; \
 	python -m pytest -q 2>&1 | tee -a ../artifacts/proof/backend-$${TIMESTAMP}.log; \
 	echo "=== Frontend checks $(TIMESTAMP) ===" | tee ../artifacts/proof/frontend-$${TIMESTAMP}.log; \
 	cd ../frontend && npm run lint 2>&1 | tee -a ../artifacts/proof/frontend-$${TIMESTAMP}.log; \

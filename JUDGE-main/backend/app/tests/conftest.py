@@ -13,6 +13,8 @@ os.environ["JTA_AUTO_SEED"] = "true"
 os.environ["JTA_RATE_LIMIT_ENABLED"] = "false"  # Disable rate limiting in tests
 os.environ["JTA_ENABLE_ADMIN_REVIEW"] = "true"  # Enable admin endpoints in tests
 os.environ["JTA_ADMIN_REVIEW_TOKEN"] = "test-token"  # Set test token
+# Enable legacy shared-token admin path in tests (development only).
+os.environ["JTA_ENABLE_LEGACY_ADMIN_TOKEN"] = "true"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

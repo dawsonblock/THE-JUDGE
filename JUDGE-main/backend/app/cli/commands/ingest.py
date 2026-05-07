@@ -8,6 +8,8 @@ import click
 
 from app.cli.db import get_db_session
 from app.cli.output import emit, emit_error
+from app.core.config import get_settings
+from app.ingestion.source_keys import SK_COURTS_CA_DECISIONS, SK_COURTS_QB_DECISIONS
 from app.ingestion.statuses import RUNNING
 from app.models.entities import IngestionRun, SourceRegistry
 
@@ -262,3 +264,173 @@ def ingest_status(ctx: click.Context, run_id: int) -> None:
         "quarantine_reason": run.quarantine_reason,
     }
     emit(data, ok=True, command="ingest.status", as_json=as_json)
+
+
+# ---------------------------------------------------------------------------
+# Canada-first ingest: canlii-sk
+# ---------------------------------------------------------------------------
+
+_CANLII_SK_SOURCE_KEYS = [
+    SK_COURTS_QB_DECISIONS,
+    SK_COURTS_CA_DECISIONS,
+]
+
+
+@ingest.command("canlii-sk")
+@click.option("--limit", default=10, show_default=True, type=int, help="Max records to fetch per database.")
+@click.option("--dry-run", "dry_run", is_flag=True, default=False, help="Fetch and parse but do NOT write to DB.")
+@click.option("--commit", "do_commit", is_flag=True, default=False, help="Write parsed records to DB as pending-review.")
+@click.pass_context
+def ingest_canlii_sk(
+    ctx: click.Context,
+    limit: int,
+    dry_run: bool,
+    do_commit: bool,
+) -> None:
+    """Ingest Saskatchewan court decisions from the CanLII API.
+
+    Requires JTA_CANLII_API_KEY to be set; exits clearly when absent.
+
+    One of --dry-run or --commit is required.
+
+    --dry-run    Fetches and parses records but writes nothing to the DB.
+    --commit     Creates pending-review ReviewItem records in the DB.
+
+    Example::
+
+        judgectl --json ingest canlii-sk --limit 10 --dry-run
+        judgectl --json ingest canlii-sk --limit 10 --commit
+    """
+    as_json: bool = ctx.obj.get("as_json", False)
+
+    if not dry_run and not do_commit:
+        emit_error(
+            "Specify --dry-run (preview only) or --commit (write to DB).",
+            command="ingest.canlii-sk",
+            error_code="MODE_REQUIRED",
+            next_action="Use --dry-run to preview without writing, or --commit to persist.",
+            as_json=as_json,
+        )
+        raise SystemExit(1)
+
+    from app.ingestion.source_adapters.canlii_api import CanLIIApiAdapter
+
+    settings = get_settings()
+    api_key = settings.canlii_api_key
+
+    if not api_key:
+        emit_error(
+            "CANLII_API_KEY is not configured. "
+            "Register at https://www.canlii.org/en/info/api.html and set "
+            "JTA_CANLII_API_KEY in your environment.",
+            command="ingest.canlii-sk",
+            error_code="MISSING_API_KEY",
+            next_action="Set JTA_CANLII_API_KEY and retry.",
+            as_json=as_json,
+        )
+        raise SystemExit(1)
+
+    # Collect results across both SK court databases
+    all_results: list[dict] = []
+    errors: list[str] = []
+
+    source_keys_attempted = _CANLII_SK_SOURCE_KEYS
+
+    for source_key in source_keys_attempted:
+        adapter = CanLIIApiAdapter(
+            source_key=source_key,
+            base_url="https://api.canlii.org/v1",
+            api_key=api_key,
+            result_count=min(limit, 100),
+        )
+        result = adapter.run()
+        if result.errors:
+            errors.extend(result.errors)
+        all_results.append(
+            {
+                "source_key": source_key,
+                "fetched": result.records_fetched,
+                "review_items": len(result.review_items),
+                "errors": result.errors,
+                "raw_snapshot_preserved": result.raw_snapshot_bytes is not None,
+                "parser_version": "canlii_api_v1",
+            }
+        )
+
+        if do_commit and result.review_items:
+            with get_db_session() as db:
+                source_row = (
+                    db.query(SourceRegistry)
+                    .filter_by(source_key=source_key)
+                    .first()
+                )
+                if source_row is None:
+                    emit_error(
+                        f"Source key '{source_key}' is not registered in the SourceRegistry. "
+                        "Run migrations and seed the source registry before committing.",
+                        command="ingest.canlii-sk",
+                        error_code="SOURCE_NOT_FOUND",
+                        next_action=(
+                            "Ensure alembic upgrade head and source registry seed "
+                            f"have been run and that '{source_key}' is present."
+                        ),
+                        as_json=as_json,
+                    )
+                    raise SystemExit(1)
+
+                run = IngestionRun(
+                    source_name=source_key,
+                    started_at=datetime.now(timezone.utc),
+                    status=RUNNING,
+                )
+                db.add(run)
+                db.commit()
+                db.refresh(run)
+
+                from app.ingestion.source_runner import persist_ingestion_result
+
+                try:
+                    persist_ingestion_result(
+                        db=db, source=source_row, run_record=run, result=result
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"{source_key}: persist failed: {exc}")
+                    from app.ingestion.statuses import FAILED
+                    run.status = FAILED
+                    run.finished_at = datetime.now(timezone.utc)
+                    db.commit()
+                    # Fail fast: if persistence fails, stop processing further sources
+                    emit_error(
+                        f"Persistence failed for source '{source_key}': {exc}",
+                        command="ingest.canlii-sk",
+                        error_code="PERSIST_ERROR",
+                        next_action="Check database connectivity and source configuration.",
+                        as_json=as_json,
+                    )
+                    raise SystemExit(1)
+
+    mode = "dry_run" if dry_run else "committed"
+    total_fetched = sum(r["fetched"] for r in all_results)
+    total_items = sum(r["review_items"] for r in all_results)
+
+    output = {
+        "mode": mode,
+        "sources": all_results,
+        "total_fetched": total_fetched,
+        "total_review_items": total_items,
+        "errors": errors,
+        "parser_version": "canlii_api_v1",
+        "visibility_default": "pending_review",
+        "public_by_default": False,
+    }
+
+    emit(
+        output,
+        ok=(len(errors) == 0),
+        command="ingest.canlii-sk",
+        as_json=as_json,
+    )
+
+    if errors:
+        raise SystemExit(1)
+

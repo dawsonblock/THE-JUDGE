@@ -14,14 +14,18 @@ THE-JUDGE gathers public legal, government, court, crime, police, statistics, an
 THE-JUDGE/
   README.md               ← This file (authoritative workspace entry point)
   JUDGE-main/             ← The actual platform (backend, frontend, database, CLI)
+  CLI-Anything-main/      ← Reference pattern only (not imported by JUDGE runtime)
+  memvid-Human--main-main/ ← Reference archive sidecar (not the operational database)
   external/
-    CLI-Anything-main/    ← Reference pattern for agent-safe CLI contracts (not merged into runtime)
-    memvid-Human--main/   ← Future archive/search sidecar (not the operational database)
+    README.md             ← Explains reference-only role of external repos
   docs/
     INTEGRATION_PLAN.md   ← How external components integrate with JUDGE
 ```
 
-> **Note:** `THE-JUDGE.sln` is a legacy Visual Studio solution file referencing CLI-Anything C# harness material. It is not the build entrypoint for this project. The Python backend is the authoritative runtime.
+> **Note:** `CLI-Anything-main/` and `memvid-Human--main-main/` are **reference-only** repositories.
+> They are NOT imported by the JUDGE-main runtime. The `external/README.md` documents their
+> reference-only role. `THE-JUDGE.sln` is a legacy Visual Studio solution file; it is not the
+> build entrypoint. The Python backend under `JUDGE-main/backend/` is the authoritative runtime.
 
 ## Quick Start
 

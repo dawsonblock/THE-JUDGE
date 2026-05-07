@@ -138,6 +138,17 @@ def require_admin_token(
         )
 
     # --- Legacy shared-token path ---------------------------------------------
+    # DEPRECATED: disabled by default via enable_legacy_admin_token=False.
+    # Enable only in local development by setting JTA_ENABLE_LEGACY_ADMIN_TOKEN=true.
+    if not settings.enable_legacy_admin_token:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Legacy shared-token authentication is disabled. "
+                "Use JWT Bearer token authentication instead."
+            ),
+        )
+
     token = settings.admin_token or settings.admin_review_token
 
     if not token:
@@ -145,6 +156,14 @@ def require_admin_token(
 
     if not _compare_token(x_jta_admin_token, token):
         raise HTTPException(status_code=403, detail="Invalid admin token")
+
+    import warnings
+    warnings.warn(
+        "Shared-token admin authentication is deprecated and will be removed. "
+        "Migrate to JWT authentication.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
 
     # Shared-token mode is development compatibility only; all valid tokens get owner role.
     # actor_id is a stable label — never the raw token value.

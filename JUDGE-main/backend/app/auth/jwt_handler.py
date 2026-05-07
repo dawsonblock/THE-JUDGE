@@ -1,11 +1,15 @@
 """JWT token creation and verification for JudgeTracker Atlas.
 
 Supports access tokens (short-lived) and refresh tokens (longer-lived).
-Tokens carry: sub (user email), role, type ("access" | "refresh").
+Tokens carry: sub (user email), role, type ("access" | "refresh"), jti (unique ID).
+
+The `jti` claim ensures each refresh token is unique even if issued within
+the same second — required for server-side session revocation.
 """
 
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
@@ -49,6 +53,7 @@ def _make_token(
         "sub": subject,
         "role": role,
         "type": token_type,
+        "jti": secrets.token_hex(16),  # unique per-token ID for session tracking
         "iat": now,
         "exp": now + expire_delta,
     }
