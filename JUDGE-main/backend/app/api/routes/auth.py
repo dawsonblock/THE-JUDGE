@@ -12,7 +12,6 @@ revokes it, logout-all revokes all sessions for the user.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import logging
 from datetime import datetime, timedelta, timezone
 
