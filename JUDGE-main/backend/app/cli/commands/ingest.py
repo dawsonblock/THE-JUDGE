@@ -386,6 +386,15 @@ def ingest_canlii_sk(
                     run.status = FAILED
                     run.finished_at = datetime.now(timezone.utc)
                     db.commit()
+                    # Fail fast: if persistence fails, stop processing further sources
+                    emit_error(
+                        f"Persistence failed for source '{source_key}': {exc}",
+                        command="ingest.canlii-sk",
+                        error_code="PERSIST_ERROR",
+                        next_action="Check database connectivity and source configuration.",
+                        as_json=as_json,
+                    )
+                    raise SystemExit(1)
 
     mode = "dry_run" if dry_run else "committed"
     total_fetched = sum(r["fetched"] for r in all_results)

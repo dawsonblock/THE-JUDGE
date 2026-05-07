@@ -53,7 +53,7 @@ def _make_token(
         "sub": subject,
         "role": role,
         "type": token_type,
-        "jti": secrets.token_hex(16),  # unique ID — prevents hash collisions
+        "jti": secrets.token_hex(16),  # unique per-token ID for session tracking
         "iat": now,
         "exp": now + expire_delta,
     }

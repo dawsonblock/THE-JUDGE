@@ -111,7 +111,7 @@ def check_committed_generated_files(root: Path) -> list[str]:
                 if filepath.endswith(".pyc") or filepath.endswith(".pyo"):
                     violations.append(f"[Python bytecode] {filepath}")
                     break
-                if ".egg-info" in filepath and filepath.endswith(".egg-info"):
+                if filepath.endswith(".egg-info"):
                     violations.append(f"[egg-info] {filepath}")
                     break
     else:
