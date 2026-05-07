@@ -22,7 +22,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-JUDGE_ROOT="${REPO_ROOT}/JUDGE-main"
+JUDGE_ROOT="${REPO_ROOT}"
 ARTIFACTS_DIR="${JUDGE_ROOT}/artifacts/proof"
 TEMP_DIR="$(mktemp -d)"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
