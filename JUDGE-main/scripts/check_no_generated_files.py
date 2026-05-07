@@ -42,6 +42,17 @@ PROHIBITED_PATTERNS: list[tuple[str, str]] = [
     ("proof temp artifacts", "**/artifacts/proof/temp"),
 ]
 
+# Directory path-part names that must never be committed
+_PROHIBITED_DIR_NAMES: frozenset[str] = frozenset({
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    "node_modules",
+    ".next",
+    "dist",
+    "build",
+})
+
 # Directories to always skip when walking
 SKIP_DIRS: frozenset[str] = frozenset({
     ".git",
@@ -52,18 +63,35 @@ SKIP_DIRS: frozenset[str] = frozenset({
 })
 
 
-def is_git_tracked(path: Path, root: Path) -> bool:
-    """Return True if path is tracked by git."""
-    try:
-        result = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", str(path.relative_to(root))],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-        )
-        return result.returncode == 0
-    except Exception:
-        return False
+def _matches_prohibited(filepath: str) -> str | None:
+    """Return a violation label if *filepath* matches a prohibited pattern, else None.
+
+    Matches:
+    - Any path component that is a prohibited directory name (dist, build, __pycache__, …)
+    - Any path component ending with ``.egg-info``
+    - Files ending with ``.pyc`` or ``.pyo``
+    - Paths containing the ``artifacts/proof/temp`` segment sequence
+    """
+    p = Path(filepath)
+    parts = p.parts
+
+    # Check each path component for prohibited directory names / egg-info
+    for part in parts:
+        if part in _PROHIBITED_DIR_NAMES:
+            return f"[{part}]"
+        if part.endswith(".egg-info"):
+            return "[egg-info]"
+
+    # Check file extension for compiled Python bytecode
+    if p.name.endswith(".pyc") or p.name.endswith(".pyo"):
+        return "[Python bytecode]"
+
+    # Check for the exact artifacts/proof/temp directory sequence anywhere in the path
+    for i in range(len(parts) - 2):
+        if parts[i] == "artifacts" and parts[i + 1] == "proof" and parts[i + 2] == "temp":
+            return "[proof temp artifacts]"
+
+    return None
 
 
 def check_committed_generated_files(root: Path) -> list[str]:
@@ -89,31 +117,9 @@ def check_committed_generated_files(root: Path) -> list[str]:
         for filepath in tracked_files:
             if not filepath:
                 continue
-            path_parts = Path(filepath).parts
-            for desc, pattern in PROHIBITED_PATTERNS:
-                # Check if any part of the path matches a prohibited pattern
-                for part in path_parts:
-                    if part == "__pycache__":
-                        violations.append(f"[{desc}] {filepath}")
-                        break
-                    if part == ".pytest_cache":
-                        violations.append(f"[{desc}] {filepath}")
-                        break
-                    if part == ".mypy_cache":
-                        violations.append(f"[{desc}] {filepath}")
-                        break
-                    if part == "node_modules":
-                        violations.append(f"[{desc}] {filepath}")
-                        break
-                    if part == ".next":
-                        violations.append(f"[{desc}] {filepath}")
-                        break
-                if filepath.endswith(".pyc") or filepath.endswith(".pyo"):
-                    violations.append(f"[Python bytecode] {filepath}")
-                    break
-                if filepath.endswith(".egg-info"):
-                    violations.append(f"[egg-info] {filepath}")
-                    break
+            label = _matches_prohibited(filepath)
+            if label:
+                violations.append(f"{label} {filepath}")
     else:
         # Filesystem scan fallback
         for desc, glob_pattern in PROHIBITED_PATTERNS:

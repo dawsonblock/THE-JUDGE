@@ -364,6 +364,20 @@ def ingest_canlii_sk(
                     .filter_by(source_key=source_key)
                     .first()
                 )
+                if source_row is None:
+                    emit_error(
+                        f"Source key '{source_key}' is not registered in the SourceRegistry. "
+                        "Run migrations and seed the source registry before committing.",
+                        command="ingest.canlii-sk",
+                        error_code="SOURCE_NOT_FOUND",
+                        next_action=(
+                            "Ensure alembic upgrade head and source registry seed "
+                            f"have been run and that '{source_key}' is present."
+                        ),
+                        as_json=as_json,
+                    )
+                    raise SystemExit(1)
+
                 run = IngestionRun(
                     source_name=source_key,
                     started_at=datetime.now(timezone.utc),
