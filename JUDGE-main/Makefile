@@ -1,4 +1,4 @@
-.PHONY: backend-install backend-test frontend-install frontend-check verify docker-smoke proof backend-proof frontend-build bootstrap-backend bootstrap-frontend bootstrap truth-check full-proof nox test check-generated
+.PHONY: backend-install backend-test frontend-install frontend-check frontend-typecheck verify docker-smoke proof backend-proof frontend-build bootstrap-backend bootstrap-frontend bootstrap truth-check full-proof clean-clone-proof nox test check-generated
 
 backend-install:
 	cd backend && python -m pip install -e ".[test]"
