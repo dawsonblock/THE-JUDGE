@@ -1,6 +1,6 @@
 # Security Model
 
-**Status: alpha — not production-ready**
+**Status: alpha — not ready for production use**
 
 ## Overview
 

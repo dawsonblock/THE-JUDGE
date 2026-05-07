@@ -6,18 +6,29 @@ const backendBase =
   "http://localhost:8000";
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { sourceKey: string } },
 ) {
+  const authHeader = req.headers.get("authorization");
   const token = process.env.JTA_ADMIN_TOKEN;
-  if (!token) {
-    return NextResponse.json({ error: "Admin not configured" }, { status: 503 });
+  const hasBearer = Boolean(authHeader?.startsWith("Bearer "));
+  const hasLegacyToken = Boolean(token);
+  const headers: HeadersInit = authHeader?.startsWith("Bearer ")
+    ? { authorization: authHeader }
+    : token
+      ? { "x-jta-admin-token": token }
+      : {};
+  if (!hasBearer && !hasLegacyToken) {
+    return NextResponse.json(
+      { error: "Admin auth not configured (Bearer JWT or server admin token required)" },
+      { status: 503 },
+    );
   }
   const upstream = await fetch(
     `${backendBase}/api/admin/sources/${params.sourceKey}/run`,
     {
       method: "POST",
-      headers: { "x-jta-admin-token": token },
+      headers,
       cache: "no-store",
     },
   );
