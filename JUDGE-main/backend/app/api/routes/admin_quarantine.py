@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.auth.admin import require_admin_token
+from app.auth.admin import require_admin_token, require_system_admin
 from app.auth.actor import AdminActor
 from app.db.session import get_db
 from app.ingestion.quarantine import list_quarantined, release_from_quarantine
@@ -71,7 +71,7 @@ def get_quarantined_runs(
 def release_run(
     run_id: int,
     db: Session = Depends(get_db),
-    _actor: AdminActor = Depends(require_admin_token),
+    _actor: AdminActor = Depends(require_system_admin),
 ) -> ReleaseResponse:
     """Release a quarantined ingestion run.
 

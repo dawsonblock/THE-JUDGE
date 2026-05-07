@@ -90,10 +90,20 @@ jobs:
         working-directory: ./frontend
         run: npm run build
 
+      - name: Guard — no committed generated files
+        run: |
+          source ./backend/.venv/bin/activate
+          python scripts/check_no_generated_files.py --root .
+
       - name: Check no committed bytecode
         run: |
           chmod +x scripts/check_no_pyc.sh
           ./scripts/check_no_pyc.sh
+
+      - name: Guard — truth-claim drift
+        run: |
+          source ./backend/.venv/bin/activate
+          python scripts/check_truth_claims.py --root .
 
       - name: Check admin token not leaked into frontend components
         run: |
